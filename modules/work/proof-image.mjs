@@ -27,9 +27,10 @@ export const proofDocumentTypes = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xls: 'application/vnd.ms-excel',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  rtf: 'application/rtf',
 };
 export const proofDocumentMaxBytes = 10 * 1024 * 1024;
-export const proofAccept = 'image/*,.png,.jpg,.jpeg,.jfif,.webp,.gif,.bmp,.heic,.heif,.avif,.pdf,.doc,.docx,.xls,.xlsx';
+export const proofAccept = 'image/*,.png,.jpg,.jpeg,.jfif,.webp,.gif,.bmp,.heic,.heif,.avif,.pdf,.doc,.docx,.xls,.xlsx,.rtf';
 
 export function proofDocumentExtension(name) {
   const extension = /\.([a-z0-9]+)$/i.exec(name || '')?.[1]?.toLowerCase();
@@ -42,7 +43,7 @@ export const isProofFile = (file) => isImageFile(file) || Boolean(proofDocumentE
 export async function prepareProofFile(file) {
   if (isImageFile(file)) return optimiseProofImage(file);
   const extension = proofDocumentExtension(file?.name);
-  if (!extension) throw new Error('Choose a screenshot, photo, PDF, Word or Excel file.');
+  if (!extension) throw new Error('Choose a screenshot, photo, PDF, Word, Excel or RTF file.');
   if (file.size > proofDocumentMaxBytes) throw new Error('That document is too large. Choose one under 10 MB.');
   return { blob: file, type: proofDocumentTypes[extension], extension, originalBytes: file.size };
 }

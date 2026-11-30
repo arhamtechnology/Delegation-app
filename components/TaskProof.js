@@ -119,7 +119,7 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
   function choose(chosen) {
     setError('');
     if (!chosen) return;
-    if (!isProofFile(chosen)) { setError('Choose a screenshot, photo, PDF, Word or Excel file.'); return; }
+    if (!isProofFile(chosen)) { setError('Choose a screenshot, photo, PDF, Word, Excel or RTF file.'); return; }
     savedProof.current = null;
     setFile(chosen);
   }
@@ -172,7 +172,7 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
           : <span className="grid justify-items-center gap-1.5 text-[14px] text-muted-foreground"><Icon name="upload" size={22} className="text-brand" /><span className="font-medium text-foreground">Choose a screenshot or document</span><span className="max-sm:hidden">or paste it with Ctrl/⌘ + V, or drop it here</span><span className="sm:hidden">from your gallery or camera</span></span>}
       </button>
       {file && <div className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground"><span className="truncate">{file.name || 'Pasted screenshot'} · {formatBytes(file.size)}</span><button type="button" className="shrink-0 font-medium text-brand hover:underline disabled:opacity-50" disabled={busy} onClick={() => inputRef.current?.click()}>Change</button></div>}
-      <p className="text-[12.5px] text-muted-foreground">Images are compressed before upload. PDF, Word and Excel files (up to 10 MB) upload as they are. All are deleted after {TASK_PROOF_RETENTION_DAYS} days.</p>
+      <p className="text-[12.5px] text-muted-foreground">Images are compressed before upload. PDF, Word, Excel and RTF files (up to 10 MB) upload as they are. All are deleted after {TASK_PROOF_RETENTION_DAYS} days.</p>
       {error && <div className="form-error" role="alert"><Icon name="warning" size={16} />{error}</div>}
       <div className="modal-actions flex-wrap">
         <button className="button button-ghost" type="button" disabled={busy} onClick={onClose}>Cancel</button>

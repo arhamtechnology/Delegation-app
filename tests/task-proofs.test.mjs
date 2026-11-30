@@ -22,7 +22,7 @@ test('proof image: Windows screenshots with an empty or generic type are still a
   assert.equal(isImageFile(null), false);
 });
 
-test('proof documents: PDF, Word and Excel upload unchanged with a type from the extension', async () => {
+test('proof documents: PDF, Word, Excel and RTF upload unchanged with a type from the extension', async () => {
   assert.equal(proofDocumentExtension('task-1/abc.PDF'), 'pdf');
   assert.equal(proofDocumentExtension('task-1/abc.webp'), null);
   assert.equal(isProofFile({ name: 'Invoice.docx', type: '' }), true, 'Windows can report an empty type');
@@ -32,8 +32,9 @@ test('proof documents: PDF, Word and Excel upload unchanged with a type from the
   assert.equal(prepared.blob, sheet);
   assert.equal(prepared.extension, 'xlsx');
   assert.equal(prepared.type, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  assert.equal((await prepareProofFile({ name: 'Minutes.RTF', type: 'text/rtf', size: 900 })).type, 'application/rtf');
   await assert.rejects(prepareProofFile({ name: 'big.pdf', type: 'application/pdf', size: 11 * 1024 * 1024 }), /under 10 MB/);
-  await assert.rejects(prepareProofFile({ name: 'notes.txt', type: 'text/plain', size: 10 }), /PDF, Word or Excel/);
+  await assert.rejects(prepareProofFile({ name: 'notes.txt', type: 'text/plain', size: 10 }), /PDF, Word, Excel or RTF/);
 });
 
 function fakeAdmin({ pages, failRemove = false }) {
