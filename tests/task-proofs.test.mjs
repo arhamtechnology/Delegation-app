@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fitWithin, formatBytes, isImageFile } from '../modules/work/proof-image.mjs';
+import { fitWithin, formatBytes, isImageFile, isProofFile, prepareProofFile, proofDocumentExtension } from '../modules/work/proof-image.mjs';
 import { cleanupTaskProofs } from '../modules/work/task-proof-cleanup.mjs';
 
 test('proof image: phone and desktop screenshots shrink to readable sizes, small ones stay as they are', () => {
@@ -20,6 +20,20 @@ test('proof image: Windows screenshots with an empty or generic type are still a
   assert.equal(isImageFile({ name: 'report.pdf', type: '' }), false);
   assert.equal(isImageFile({ name: 'fake.png', type: 'application/pdf' }), false);
   assert.equal(isImageFile(null), false);
+});
+
+test('proof documents: PDF, Word and Excel upload unchanged with a type from the extension', async () => {
+  assert.equal(proofDocumentExtension('task-1/abc.PDF'), 'pdf');
+  assert.equal(proofDocumentExtension('task-1/abc.webp'), null);
+  assert.equal(isProofFile({ name: 'Invoice.docx', type: '' }), true, 'Windows can report an empty type');
+  assert.equal(isProofFile({ name: 'setup.exe', type: 'application/x-msdownload' }), false);
+  const sheet = { name: 'Stock.xlsx', type: '', size: 50_000 };
+  const prepared = await prepareProofFile(sheet);
+  assert.equal(prepared.blob, sheet);
+  assert.equal(prepared.extension, 'xlsx');
+  assert.equal(prepared.type, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  await assert.rejects(prepareProofFile({ name: 'big.pdf', type: 'application/pdf', size: 11 * 1024 * 1024 }), /under 10 MB/);
+  await assert.rejects(prepareProofFile({ name: 'notes.txt', type: 'text/plain', size: 10 }), /PDF, Word or Excel/);
 });
 
 function fakeAdmin({ pages, failRemove = false }) {

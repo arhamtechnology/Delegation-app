@@ -40,15 +40,15 @@ export async function uploadProof(target, optimised) {
   const supabase = supabaseBrowser();
   const path = `${config.folder(target.id)}/${crypto.randomUUID()}.${optimised.extension}`;
   const { error: uploadError } = await supabase.storage.from(TASK_PROOF_BUCKET).upload(path, optimised.blob, { contentType: optimised.type, cacheControl: '3600', upsert: false });
-  if (uploadError) return { error: { message: `The screenshot could not be uploaded. ${uploadError.message || ''}`.trim() } };
+  if (uploadError) return { error: { message: `The proof could not be uploaded. ${uploadError.message || ''}`.trim() } };
 
   const { data, error } = await supabase
     .from(config.table)
-    .insert({ [config.key]: target.id, author_user_id: user.id, update_type: 'proof', remark: 'Proof screenshot added', proof_url: path })
+    .insert({ [config.key]: target.id, author_user_id: user.id, update_type: 'proof', remark: 'Proof added', proof_url: path })
     .select('id,update_type,remark,proof_url,created_at')
     .single();
   // An orphaned upload is removed by the 30-day cleanup.
-  if (error) return { error: { message: 'The screenshot uploaded but could not be attached. Please try again.' } };
+  if (error) return { error: { message: 'The proof uploaded but could not be attached. Please try again.' } };
   return { update: data };
 }
 

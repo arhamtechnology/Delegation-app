@@ -8,7 +8,7 @@ export const proofImageLimits = {
   maxLongEdge: 2000,
   maxShortEdge: 1200,
   targetBytes: 450 * 1024,
-  maxBytes: 1900 * 1024, // the bucket allows 2 MB
+  maxBytes: 1900 * 1024, // images stay under 2 MB (the bucket allows 10 MB for documents)
   maxInputBytes: 30 * 1024 * 1024,
 };
 
@@ -18,6 +18,33 @@ export function isImageFile(file) {
   const type = file.type || '';
   if (/^image\//.test(type)) return true;
   return (type === '' || type === 'application/octet-stream') && /\.(png|jpe?g|jfif|webp|gif|bmp|heic|heif|avif)$/i.test(file.name || '');
+}
+
+// Documents are uploaded as they are; the stored content type comes from the extension, not the browser.
+export const proofDocumentTypes = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+export const proofDocumentMaxBytes = 10 * 1024 * 1024;
+export const proofAccept = 'image/*,.png,.jpg,.jpeg,.jfif,.webp,.gif,.bmp,.heic,.heif,.avif,.pdf,.doc,.docx,.xls,.xlsx';
+
+export function proofDocumentExtension(name) {
+  const extension = /\.([a-z0-9]+)$/i.exec(name || '')?.[1]?.toLowerCase();
+  return extension && proofDocumentTypes[extension] ? extension : null;
+}
+
+export const isProofFile = (file) => isImageFile(file) || Boolean(proofDocumentExtension(file?.name));
+
+// Returns { blob, type, extension } ready for uploadProof: images shrunk, documents unchanged.
+export async function prepareProofFile(file) {
+  if (isImageFile(file)) return optimiseProofImage(file);
+  const extension = proofDocumentExtension(file?.name);
+  if (!extension) throw new Error('Choose a screenshot, photo, PDF, Word or Excel file.');
+  if (file.size > proofDocumentMaxBytes) throw new Error('That document is too large. Choose one under 10 MB.');
+  return { blob: file, type: proofDocumentTypes[extension], extension, originalBytes: file.size };
 }
 
 export function fitWithin(width, height, { maxLongEdge = proofImageLimits.maxLongEdge, maxShortEdge = proofImageLimits.maxShortEdge } = {}) {

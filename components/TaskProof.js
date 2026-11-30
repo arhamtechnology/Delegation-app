@@ -6,10 +6,10 @@ import { Spinner } from './Loader';
 import { Modal } from './UI';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { formatBytes, isImageFile, optimiseProofImage, TASK_PROOF_RETENTION_DAYS } from '../modules/work/proof-image.mjs';
+import { formatBytes, isImageFile, isProofFile, prepareProofFile, proofAccept, proofDocumentExtension, TASK_PROOF_RETENTION_DAYS } from '../modules/work/proof-image.mjs';
 import { completeTarget, signedProofUrl, uploadProof } from '../modules/work/task-proofs';
 
-// Thumbnail for a stored proof screenshot. A null path means the 30-day cleanup already removed it.
+// Thumbnail for a stored proof screenshot, or a file tile for a document. A null path means the 30-day cleanup already removed it.
 export function ProofThumb({ path, className }) {
   const [url, setUrl] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -24,6 +24,8 @@ export function ProofThumb({ path, className }) {
   if (!path) return <span className={box} title={`Screenshots are kept for ${TASK_PROOF_RETENTION_DAYS} days`}>Removed after {TASK_PROOF_RETENTION_DAYS} days</span>;
   if (failed) return <span className={box}>Unavailable</span>;
   if (!url) return <span className={box}><Spinner size={14} /></span>;
+  const documentExtension = proofDocumentExtension(path);
+  if (documentExtension) return <a href={url} target="_blank" rel="noreferrer" className={cn(box, 'flex-col gap-1 font-medium uppercase text-brand hover:ring-2 hover:ring-brand/30')} aria-label={`Open proof ${documentExtension.toUpperCase()} file`}><Icon name="paperclip" size={18} />{documentExtension}</a>;
   // eslint-disable-next-line @next/next/no-img-element -- short-lived signed Storage URL; next/image would need the host allow-listed
   return <a href={url} target="_blank" rel="noreferrer" className={cn(box, 'hover:ring-2 hover:ring-brand/30')} aria-label="Open proof screenshot"><img src={url} alt="Proof screenshot" className="size-full object-cover object-top" loading="lazy" /></a>;
 }
@@ -59,15 +61,15 @@ export function ProofPrompt({ target, onAdd, onDismiss }) {
   </div>;
 }
 
-function imageFrom(items) {
+function proofFrom(items) {
   for (const item of items || []) {
     const file = item.kind === 'file' ? item.getAsFile() : item;
-    if (isImageFile(file)) return file;
+    if (isProofFile(file)) return file;
   }
   return null;
 }
 
-// Pick, paste (Ctrl/⌘+V) or drop a screenshot; it is shrunk to WebP and uploaded.
+// Pick, paste (Ctrl/⌘+V) or drop a screenshot or document; images are shrunk to WebP, documents upload as they are.
 // target: { kind: 'task' | 'checklist', id, title }.
 // mode 'complete': marks the item done, with or without a screenshot (only with one when `required`).
 // mode 'attach': only uploads.
@@ -89,7 +91,7 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
   }, [open]);
 
   useEffect(() => {
-    if (!file) { setPreview(null); return undefined; }
+    if (!file || !isImageFile(file)) { setPreview(null); return undefined; }
     const url = URL.createObjectURL(file);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
@@ -98,7 +100,7 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
   useEffect(() => {
     if (!open) return undefined;
     function onPaste(event) {
-      const pasted = imageFrom(event.clipboardData?.items);
+      const pasted = proofFrom(event.clipboardData?.items);
       if (pasted && !busy) { event.preventDefault(); setError(''); savedProof.current = null; setFile(pasted); }
     }
     document.addEventListener('paste', onPaste);
@@ -117,7 +119,7 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
   function choose(chosen) {
     setError('');
     if (!chosen) return;
-    if (!isImageFile(chosen)) { setError('Choose an image file (a screenshot or photo).'); return; }
+    if (!isProofFile(chosen)) { setError('Choose a screenshot, photo, PDF, Word or Excel file.'); return; }
     savedProof.current = null;
     setFile(chosen);
   }
@@ -128,7 +130,7 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
     try {
       if (withScreenshot && !savedProof.current) {
         setStep('Optimising…');
-        const optimised = await optimiseProofImage(file);
+        const optimised = await prepareProofFile(file);
         setStep('Uploading…');
         const { update, error: uploadError } = await uploadProof(target, optimised);
         if (uploadError) throw new Error(uploadError.message);
@@ -153,23 +155,24 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
   const description = !completing ? `Attach a screenshot to “${title}”.` : mustAdd ? `Proof is mandatory for “${title}”. Add a screenshot showing the work is done.` : `Add a screenshot showing “${title}” is done. It is optional.`;
   return <Modal open={open} title={mustAdd ? 'Proof needed to complete' : completing ? 'Complete with proof' : 'Add proof screenshot'} description={description} onClose={() => { if (!busy) onClose(); }}>
     <div className="grid gap-3">
-      <input ref={inputRef} type="file" accept="image/*,.png,.jpg,.jpeg,.jfif,.webp,.gif,.bmp,.heic,.heif,.avif" className="sr-only" tabIndex={-1} onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ''; }} />
+      <input ref={inputRef} type="file" accept={proofAccept} className="sr-only" tabIndex={-1} onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ''; }} />
       <button
         type="button"
         disabled={busy}
         onClick={() => inputRef.current?.click()}
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
-        onDrop={(event) => { event.preventDefault(); setDragging(false); choose(imageFrom(event.dataTransfer?.files)); }}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); choose(proofFrom(event.dataTransfer?.files)); }}
         className={cn('grid min-h-40 place-items-center gap-2 rounded-lg border-2 border-dashed border-border bg-muted/40 p-3 text-center transition-colors hover:border-brand/50 hover:bg-brand/5', dragging && 'border-brand bg-brand/5')}
       >
         {preview
           // eslint-disable-next-line @next/next/no-img-element -- local object URL preview
           ? <img src={preview} alt="Selected screenshot" className="max-h-64 max-w-full rounded-md object-contain" />
-          : <span className="grid justify-items-center gap-1.5 text-[14px] text-muted-foreground"><Icon name="upload" size={22} className="text-brand" /><span className="font-medium text-foreground">Choose a screenshot</span><span className="max-sm:hidden">or paste it with Ctrl/⌘ + V, or drop it here</span><span className="sm:hidden">from your gallery or camera</span></span>}
+          : file ? <span className="grid justify-items-center gap-1.5 text-[14px] font-medium text-foreground"><Icon name="paperclip" size={22} className="text-brand" /><span className="max-w-full truncate">{file.name}</span></span>
+          : <span className="grid justify-items-center gap-1.5 text-[14px] text-muted-foreground"><Icon name="upload" size={22} className="text-brand" /><span className="font-medium text-foreground">Choose a screenshot or document</span><span className="max-sm:hidden">or paste it with Ctrl/⌘ + V, or drop it here</span><span className="sm:hidden">from your gallery or camera</span></span>}
       </button>
       {file && <div className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground"><span className="truncate">{file.name || 'Pasted screenshot'} · {formatBytes(file.size)}</span><button type="button" className="shrink-0 font-medium text-brand hover:underline disabled:opacity-50" disabled={busy} onClick={() => inputRef.current?.click()}>Change</button></div>}
-      <p className="text-[12.5px] text-muted-foreground">Images are compressed before upload and deleted after {TASK_PROOF_RETENTION_DAYS} days.</p>
+      <p className="text-[12.5px] text-muted-foreground">Images are compressed before upload. PDF, Word and Excel files (up to 10 MB) upload as they are. All are deleted after {TASK_PROOF_RETENTION_DAYS} days.</p>
       {error && <div className="form-error" role="alert"><Icon name="warning" size={16} />{error}</div>}
       <div className="modal-actions flex-wrap">
         <button className="button button-ghost" type="button" disabled={busy} onClick={onClose}>Cancel</button>
