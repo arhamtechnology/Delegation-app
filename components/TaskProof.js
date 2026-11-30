@@ -6,7 +6,7 @@ import { Spinner } from './Loader';
 import { Modal } from './UI';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { formatBytes, optimiseProofImage, TASK_PROOF_RETENTION_DAYS } from '../modules/work/proof-image.mjs';
+import { formatBytes, isImageFile, optimiseProofImage, TASK_PROOF_RETENTION_DAYS } from '../modules/work/proof-image.mjs';
 import { completeTarget, signedProofUrl, uploadProof } from '../modules/work/task-proofs';
 
 // Thumbnail for a stored proof screenshot. A null path means the 30-day cleanup already removed it.
@@ -62,7 +62,7 @@ export function ProofPrompt({ target, onAdd, onDismiss }) {
 function imageFrom(items) {
   for (const item of items || []) {
     const file = item.kind === 'file' ? item.getAsFile() : item;
-    if (file && /^image\//.test(file.type || '')) return file;
+    if (isImageFile(file)) return file;
   }
   return null;
 }
@@ -117,7 +117,7 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
   function choose(chosen) {
     setError('');
     if (!chosen) return;
-    if (!/^image\//.test(chosen.type || '')) { setError('Choose an image file (a screenshot or photo).'); return; }
+    if (!isImageFile(chosen)) { setError('Choose an image file (a screenshot or photo).'); return; }
     savedProof.current = null;
     setFile(chosen);
   }
@@ -153,7 +153,7 @@ export function ProofDialog({ target, mode = 'complete', required = false, onClo
   const description = !completing ? `Attach a screenshot to “${title}”.` : mustAdd ? `Proof is mandatory for “${title}”. Add a screenshot showing the work is done.` : `Add a screenshot showing “${title}” is done. It is optional.`;
   return <Modal open={open} title={mustAdd ? 'Proof needed to complete' : completing ? 'Complete with proof' : 'Add proof screenshot'} description={description} onClose={() => { if (!busy) onClose(); }}>
     <div className="grid gap-3">
-      <input ref={inputRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ''; }} />
+      <input ref={inputRef} type="file" accept="image/*,.png,.jpg,.jpeg,.jfif,.webp,.gif,.bmp,.heic,.heif,.avif" className="sr-only" tabIndex={-1} onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ''; }} />
       <button
         type="button"
         disabled={busy}

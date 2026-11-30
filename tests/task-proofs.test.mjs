@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fitWithin, formatBytes } from '../modules/work/proof-image.mjs';
+import { fitWithin, formatBytes, isImageFile } from '../modules/work/proof-image.mjs';
 import { cleanupTaskProofs } from '../modules/work/task-proof-cleanup.mjs';
 
 test('proof image: phone and desktop screenshots shrink to readable sizes, small ones stay as they are', () => {
@@ -10,6 +10,16 @@ test('proof image: phone and desktop screenshots shrink to readable sizes, small
   assert.deepEqual(fitWithin(10000, 10), { width: 2000, height: 2 });
   assert.equal(formatBytes(2_400_000), '2.3 MB');
   assert.equal(formatBytes(310_000), '303 KB');
+});
+
+test('proof image: Windows screenshots with an empty or generic type are still accepted', () => {
+  assert.equal(isImageFile({ name: 'Screenshot 2026-11-30 101500.png', type: '' }), true);
+  assert.equal(isImageFile({ name: 'shot.PNG', type: 'application/octet-stream' }), true);
+  assert.equal(isImageFile({ name: 'image.png', type: 'image/png' }), true);
+  assert.equal(isImageFile({ name: '', type: 'image/png' }), true, 'pasted clipboard image');
+  assert.equal(isImageFile({ name: 'report.pdf', type: '' }), false);
+  assert.equal(isImageFile({ name: 'fake.png', type: 'application/pdf' }), false);
+  assert.equal(isImageFile(null), false);
 });
 
 function fakeAdmin({ pages, failRemove = false }) {

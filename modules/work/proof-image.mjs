@@ -12,6 +12,14 @@ export const proofImageLimits = {
   maxInputBytes: 30 * 1024 * 1024,
 };
 
+// Windows browsers take file.type from the registry, so a screenshot can arrive with an empty or generic type; trust the extension then.
+export function isImageFile(file) {
+  if (!file) return false;
+  const type = file.type || '';
+  if (/^image\//.test(type)) return true;
+  return (type === '' || type === 'application/octet-stream') && /\.(png|jpe?g|jfif|webp|gif|bmp|heic|heif|avif)$/i.test(file.name || '');
+}
+
 export function fitWithin(width, height, { maxLongEdge = proofImageLimits.maxLongEdge, maxShortEdge = proofImageLimits.maxShortEdge } = {}) {
   const scale = Math.min(1, maxLongEdge / Math.max(width, height), maxShortEdge / Math.min(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
@@ -58,7 +66,7 @@ function outputType() {
 
 // Returns { blob, type, extension, width, height, originalBytes }.
 export async function optimiseProofImage(file) {
-  if (!file || !/^image\//.test(file.type || '')) throw new Error('Choose an image file (a screenshot or photo).');
+  if (!isImageFile(file)) throw new Error('Choose an image file (a screenshot or photo).');
   if (file.size > proofImageLimits.maxInputBytes) throw new Error('That image is too large. Choose one under 30 MB.');
 
   let source;
