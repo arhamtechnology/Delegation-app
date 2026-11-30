@@ -14,6 +14,7 @@ const moduleDependencies = {
   work: ['identity', 'tasks', 'checklists', 'work-model'],
   whatsapp: ['identity', 'tasks', 'checklists', 'work-model', 'work'],
   fms: ['identity', 'checklists', 'whatsapp', 'work-model'],
+  reminders: ['checklists', 'fms', 'notifications', 'work-model'],
 };
 
 const modulePaths = (names) => names.map((name) => `./modules/${name}`);

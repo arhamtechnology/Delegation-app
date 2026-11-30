@@ -21,3 +21,4 @@ import './task-proofs.test.mjs';
 import './whatsapp-person-report.test.mjs';
 import './whatsapp-erp-reports.test.mjs';
 import './fms.test.mjs';
+import './user-reminders.test.mjs';

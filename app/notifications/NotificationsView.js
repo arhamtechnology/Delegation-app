@@ -20,6 +20,9 @@ function notificationIcon(kind) {
   if (kind === 'task_created' || kind === 'checklist_created') return kind === 'checklist_created' ? 'checkSquare' : 'clipboard';
   if (kind === 'task_completed' || kind === 'checklist_completed') return 'checkCircle';
   if (kind === 'checklist_deactivated') return 'close';
+  if (kind?.endsWith('_due_soon')) return 'clock';
+  if (kind?.endsWith('overdue')) return 'warning';
+  if (kind === 'fms_created') return 'clipboard';
   if (kind === 'task_updated' || kind === 'checklist_updated' || kind === 'checklist_bulk_updated') return 'edit';
   return 'activity';
 }
@@ -28,6 +31,8 @@ function notificationHref(item) {
   if (item.entityType === 'checklist_item' && item.entityId) return `/tasks/checklist/${item.entityId}`;
   if ((item.entityType === 'task' && item.entityId) || item.taskId) return `/tasks/${item.entityId || item.taskId}`;
   if (item.entityType === 'checklist_template') return '/checklist';
+  // A doer's FMS steps show on their dashboard.
+  if (item.entityType === 'fms_item') return '/dashboard';
   return null;
 }
 

@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createSupabaseAdminClient } from '../../../../lib/supabase-server';
 import { runWhatsAppAlerts } from '../../../../modules/whatsapp/alerts-run';
 import { runFmsTick } from '../../../../modules/fms/fms-run';
+import { runUserReminders } from '../../../../modules/reminders/reminders-run';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -31,7 +32,9 @@ export async function POST(request) {
       console.error('FMS run failed.', { code: error?.code, message: error?.message });
       return { failed: true };
     });
-    return Response.json({ ok: true, ...result, fms });
+    // After the FMS sync, so new ERP work reaches its doer in the same minute.
+    const reminders = await runUserReminders();
+    return Response.json({ ok: true, ...result, fms, reminders });
   } catch (error) {
     console.error('WhatsApp alerts run failed.', { code: error?.code, message: error?.message });
     return Response.json({ ok: false }, { status: 500 });
