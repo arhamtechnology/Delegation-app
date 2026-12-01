@@ -1,8 +1,8 @@
 import { localDateTimeToIso } from '../../lib/business-time';
 import { supabaseBrowser } from '../../lib/supabase-browser';
-import { fmsFlowTitle } from '../work-model/fms-flows.mjs';
+import { fmsFlowTitle, fmsRefLabel } from '../work-model/fms-flows.mjs';
 
-// A doer's FMS steps (ERP sales orders) as dashboard work items: open ones from any day, plus those
+// A doer's FMS steps (ERP sales orders, toll-free job cards) as dashboard work items: open ones from any day, plus those
 // done today. Read only: the ERP closes them. Any failure returns none, so tasks and checklists still load.
 export async function getFmsWorkItems({ employeeId, today, client, signal }) {
   const db = client || supabaseBrowser();
@@ -20,13 +20,14 @@ export async function getFmsWorkItems({ employeeId, today, client, signal }) {
   return itemResponse.data.flatMap((item) => {
     const step = mine.get(`${item.process}|${item.step}`);
     if (!step) return [];
+    const refLabel = fmsRefLabel(item.process, item.step);
     const eta = new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString();
     return [{
       id: item.key,
       kind: 'fms',
       sourceType: 'fms',
       title: `${step.name} · ${item.order_no}${item.customer ? ` · ${item.customer}` : ''}`,
-      description: item.ref ? `${item.step === 'transport' ? 'Invoice' : 'Dispatch'} ${item.ref}` : null,
+      description: item.ref && refLabel ? `${refLabel} ${item.ref}` : null,
       category: fmsFlowTitle(item.process),
       priority: 'normal',
       status: item.done_at ? 'completed' : 'pending',

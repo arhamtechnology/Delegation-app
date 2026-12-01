@@ -72,13 +72,13 @@ export function planTaskReminders(tasks, now) {
  * @param {{ key: string, step: string, order_no: string, customer?: string | null, started_at: string }[]} items
  * @param {Map<string, { name: string, eta_minutes: number, doer_id: string | null }>} steps
  */
-export function planFmsReminders(items, steps, now, flowTitle = 'FMS') {
+export function planFmsReminders(items, steps, now, flowTitle = 'FMS', itemLabel = 'Order') {
   const notices = [];
   for (const item of items) {
     const step = steps.get(item.step);
     if (!step?.doer_id) continue;
     const due = dueAt(item, step);
-    const body = `${step.name} · Order ${item.order_no}${item.customer ? ` · ${item.customer}` : ''} · Due ${formatChecklistDueAt(due)}`;
+    const body = `${step.name} · ${itemLabel} ${item.order_no}${item.customer ? ` · ${item.customer}` : ''} · Due ${formatChecklistDueAt(due)}`;
     const base = { recipient_employee_id: step.doer_id, body, entity_type: 'fms_item' };
     const sinceStart = now.getTime() - Date.parse(item.started_at);
     if (sinceStart >= 0 && sinceStart <= newWorkLookbackMs) {

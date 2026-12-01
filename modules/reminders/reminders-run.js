@@ -1,5 +1,5 @@
 import { createSupabaseAdminClient } from '../../lib/supabase-server';
-import { fmsFlowTitle } from '../work-model/fms-flows.mjs';
+import { fmsFlowTitle, fmsItemLabel } from '../work-model/fms-flows.mjs';
 import { createServerNotifications } from '../notifications/notifications-server';
 import { planChecklistReminders, planFmsReminders, planTaskReminders, reminderLookaheadMs, reminderLookbackMs } from './reminders.mjs';
 
@@ -34,7 +34,7 @@ async function fmsReminders(admin, now) {
     ]);
     if (steps.error) throw steps.error;
     if (open.error) throw open.error;
-    notices.push(...planFmsReminders(open.data, new Map(steps.data.map((step) => [step.code, step])), now, fmsFlowTitle(flow.code)));
+    notices.push(...planFmsReminders(open.data, new Map(steps.data.map((step) => [step.code, step])), now, fmsFlowTitle(flow.code), fmsItemLabel(flow.code)));
   }
   return notices;
 }

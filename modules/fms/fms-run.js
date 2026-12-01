@@ -17,7 +17,7 @@ async function loadSteps(admin, code) {
 export async function syncFmsFeed(admin, flow, now, fetchImpl = fetch) {
   const from = flow.live_from;
   const since = new Date(now.getTime() - feedLookbackMs).toISOString();
-  const rows = await fetchFmsFeed({ from, since }, fetchImpl);
+  const rows = await fetchFmsFeed({ from, since, process: flow.code }, fetchImpl);
   if (!rows) return { skipped: 'ERP_FMS_URL or ERP_FORWARD_SECRET is not set' };
   const syncedAt = now.toISOString();
   const items = rows.map((row) => feedRowToItem(row, flow.code, syncedAt)).filter(Boolean);
@@ -70,7 +70,7 @@ export async function sendFmsAlerts(admin, transport, flow, now) {
   if (!alerts.length) return 0;
   const { eaChats, directorChats } = await loadChats(admin);
   let sent = 0;
-  for (const message of buildFmsMessages(alerts, eaChats, directorChats, fmsFlowTitle(flow.code))) {
+  for (const message of buildFmsMessages(alerts, eaChats, directorChats, fmsFlowTitle(flow.code), flow.code)) {
     try {
       await send(admin, transport, message.chatId, message.text);
       sent += 1;

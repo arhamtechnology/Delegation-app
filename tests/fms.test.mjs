@@ -69,3 +69,17 @@ test('fms 4: feed rows are validated and the feed call carries the secret', asyn
   assert.equal(steps.length, 1);
   await assert.rejects(fetchFmsFeed({ from: start, since: start }, async () => ({ ok: false, status: 401 })), /401/);
 });
+
+test('fms 5: toll-free alerts name the job card and technician; the feed call names the flow', async () => {
+  const tfSteps = new Map([['cust_call', { name: 'Customer call after resolution', eta_minutes: 1440, doer_id: null }]]);
+  const call = { key: 'call:c1', step: 'cust_call', order_no: 'TF-12', customer: 'Ravi', ref: 'Ramesh', started_at: start };
+  const [message] = buildFmsMessages(planFmsAlerts([call], tfSteps, at(1)), ['92222@c.us'], [], 'Toll-Free FMS', 'service_tollfree');
+  assert.match(message.text, /🆕 Toll-Free FMS · New pending work\n\nStep: Customer call after resolution\nJob card: TF-12 · Ravi\nTechnician: Ramesh/);
+  assert.ok(feedRowToItem({ key: 'svc:1', step: 'resolution_outstate', order_id: 'c1', order_no: 'TF-12', started_at: start }, 'service_tollfree', start));
+  let body;
+  await fetchFmsFeed({ from: start, since: start, process: 'service_tollfree' }, async (url, init) => {
+    body = JSON.parse(init.body);
+    return { ok: true, json: async () => ({ ok: true, steps: [] }) };
+  });
+  assert.equal(body.process, 'service_tollfree');
+});

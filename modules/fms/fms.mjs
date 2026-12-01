@@ -1,14 +1,17 @@
 import { formatChecklistDueAt } from '../checklists/checklist-time.js';
+import { fmsItemLabel, fmsRefLabel } from '../work-model/fms-flows.mjs';
 
 // FMS (flow monitoring) rules and wording. Pure: fms-run.js does the I/O.
-export const stepCodes = new Set(['approval', 'dispatch', 'invoice', 'transport']);
+export const stepCodes = new Set([
+  'approval', 'dispatch', 'invoice', 'transport',
+  'assign', 'parts', 'resolution_inhouse', 'resolution_outstate', 'resolution_outsource', 'cust_call', 'return_inhouse', 'return_outside', 'claim', 'payment',
+]);
 export const feedLookbackMs = 3 * 24 * 60 * 60000;
 export const assignedLookbackMs = 30 * 60000;
 export const dueSoonMs = 30 * 60000;
 export const overdueWindowMs = 60 * 60000;
 export const escalateAfterMs = 60 * 60000;
 
-const refLabels = { invoice: 'Dispatch', transport: 'Invoice' };
 
 export function dueAt(item, step) {
   return new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString();
@@ -43,13 +46,13 @@ export function feedRowToItem(row, process, syncedAt) {
 }
 
 /** The ERP's step rows for orders punched since `from`; finished orders only if changed since `since`. */
-export async function fetchFmsFeed({ from, since }, fetchImpl = fetch) {
+export async function fetchFmsFeed({ from, since, process: flow }, fetchImpl = fetch) {
   const { ERP_FMS_URL, ERP_FORWARD_SECRET } = process.env;
   if (!ERP_FMS_URL || !ERP_FORWARD_SECRET) return null;
   const response = await fetchImpl(ERP_FMS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-wa-forward': ERP_FORWARD_SECRET },
-    body: JSON.stringify({ from, since }),
+    body: JSON.stringify({ from, since, process: flow }),
     signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error(`ERP FMS feed failed with status ${response.status}.`);
@@ -91,9 +94,10 @@ const headers = {
 const stageOrder = ['assigned', 'due_soon', 'overdue', 'escalated'];
 const blocksPerSection = 10;
 
-function block(alert) {
-  const lines = [`Step: ${alert.stepName}`, `Order: ${alert.orderNo}${alert.customer ? ` · ${alert.customer}` : ''}`];
-  if (alert.ref && refLabels[alert.step]) lines.push(`${refLabels[alert.step]}: ${alert.ref}`);
+function block(alert, process) {
+  const lines = [`Step: ${alert.stepName}`, `${fmsItemLabel(process)}: ${alert.orderNo}${alert.customer ? ` · ${alert.customer}` : ''}`];
+  const refLabel = fmsRefLabel(process, alert.step);
+  if (alert.ref && refLabel) lines.push(`${refLabel}: ${alert.ref}`);
   lines.push(`Due: ${formatChecklistDueAt(alert.due)}`);
   lines.push(`Doer: ${alert.doerName || 'Not assigned'}`);
   return lines.join('\n');
@@ -105,14 +109,15 @@ function block(alert) {
  * @param {string[]} eaChats
  * @param {string[]} directorChats
  * @param {string} flowTitle e.g. 'Order FMS'
+ * @param {string} process e.g. 'sales_order', for the item and ref labels
  * @returns {{ chatId: string, text: string }[]}
  */
-export function buildFmsMessages(alerts, eaChats, directorChats, flowTitle = 'FMS') {
+export function buildFmsMessages(alerts, eaChats, directorChats, flowTitle = 'FMS', process = 'sales_order') {
   const inbox = new Map();
   const add = (chatId, alert) => {
     if (!chatId) return;
     const stages = inbox.get(chatId) || new Map();
-    stages.set(alert.stage, [...(stages.get(alert.stage) || []), block(alert)]);
+    stages.set(alert.stage, [...(stages.get(alert.stage) || []), block(alert, process)]);
     inbox.set(chatId, stages);
   };
   for (const alert of alerts) {

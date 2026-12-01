@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getAccessToken } from '../../modules/identity/auth';
 import { formatChecklistDueAt } from '../../modules/checklists/checklist-time';
+import { fmsItemLabel, fmsRefLabel } from '../../modules/work-model/fms-flows.mjs';
 
 const refreshMs = 60000;
 const statusLabels = { pending: 'Pending', overdue: 'Overdue', done: 'Done on time', late: 'Done late' };
@@ -16,7 +17,6 @@ const statusTones = {
   done: 'bg-brand-soft text-brand-dark',
   late: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
 };
-const refLabels = { invoice: 'Dispatch', transport: 'Invoice' };
 
 async function api(method, body, process) {
   const token = await getAccessToken();
@@ -122,11 +122,11 @@ export default function FmsView({ flow, initialData }) {
         {!shown.length ? <ListEmpty title={view === 'done' ? 'Nothing finished in the last 7 days' : 'No open work'} description="New work from the ERP appears here within a minute." /> : <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-[14px]">
             <thead className="border-b border-border text-[13px] text-muted-foreground"><tr>
-              <th className="px-4 py-2 font-medium">Order</th><th className="px-2 py-2 font-medium">Step</th><th className="px-2 py-2 font-medium">Doer</th>
+              <th className="px-4 py-2 font-medium">{fmsItemLabel(flow.process)}</th><th className="px-2 py-2 font-medium">Step</th><th className="px-2 py-2 font-medium">Doer</th>
               <th className="px-2 py-2 font-medium">Started</th><th className="px-2 py-2 font-medium">Due</th><th className="px-2 py-2 font-medium">{view === 'done' ? 'Done' : 'Status'}</th>
             </tr></thead>
             <tbody>{shown.map((item) => <tr key={item.key} className="border-b border-border last:border-b-0">
-              <td className="px-4 py-2.5"><div className="font-medium">{item.order_no}</div><div className="max-w-[260px] truncate text-[13px] text-muted-foreground">{item.customer}{item.ref && refLabels[item.step] ? ` · ${refLabels[item.step]} ${item.ref}` : ''}</div></td>
+              <td className="px-4 py-2.5"><div className="font-medium">{item.order_no}</div><div className="max-w-[260px] truncate text-[13px] text-muted-foreground">{item.customer}{item.ref && fmsRefLabel(flow.process, item.step) ? ` · ${fmsRefLabel(flow.process, item.step)} ${item.ref}` : ''}</div></td>
               <td className="px-2 py-2.5">{item.stepName}</td>
               <td className="px-2 py-2.5">{item.doerName || <span className="text-muted-foreground">Not assigned</span>}</td>
               <td className="px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.started_at)}</td>
