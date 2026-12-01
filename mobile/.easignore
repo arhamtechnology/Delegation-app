@@ -1,0 +1,54 @@
+# EAS uploads by this file instead of .gitignore. Same rules, except the build needs .env (EXPO_PUBLIC_* values,
+# bundled into the app anyway) and google-services.json (Firebase config for push).
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Expo
+.expo/
+dist/
+web-build/
+
+# Build outputs
+*.apk
+*.aab
+*.ipa
+
+# Environment files
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Testing
+coverage/
+
+# Misc
+*.pem
+.vercel
+.netlify
+
+# EAS
+.eas/
+credentials.json
+
+# Google Services (contains secrets)
+google-play-service-account.json
+
+# TypeScript
+*.tsbuildinfo

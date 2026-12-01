@@ -1,0 +1,51 @@
+{
+  "cli": {
+    "version": ">= 5.9.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "gradleCommand": ":app:assembleDebug"
+      },
+      "channel": "development"
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "preview",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://manzuvzslewsiucqrawm.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1hbnp1dnpzbGV3c2l1Y3FyYXdtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5MTY2NTAsImV4cCI6MjEwMTQ5MjY1MH0.OVvGOaD7Poi5aJPLC1aVL0onVkNKZB4ODfjB3IuBsV0"
+      }
+    },
+    "beta": {
+      "extends": "preview",
+      "channel": "beta",
+      "environment": "preview"
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "channel": "production",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://manzuvzslewsiucqrawm.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1hbnp1dnpzbGV3c2l1Y3FyYXdtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5MTY2NTAsImV4cCI6MjEwMTQ5MjY1MH0.OVvGOaD7Poi5aJPLC1aVL0onVkNKZB4ODfjB3IuBsV0"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "serviceAccountKeyPath": "./google-play-service-account.json",
+        "track": "production"
+      }
+    }
+  }
+}
