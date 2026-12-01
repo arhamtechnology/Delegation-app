@@ -14,7 +14,7 @@ import { supabase, type ChecklistItem } from '@/lib/supabase';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/Icons';
-import { checklistItemFields, getChecklistStatus } from '@/lib/checklists';
+import { checklistItemFields, getChecklistStatus, openChecklistStatuses, workspaceToday } from '@/lib/checklists';
 import { colors, spacing, borderRadius, shadows, fontSize, fontWeight } from '@/styles/colors';
 import { formatDate, formatDateTime } from '@/utils/dateUtils';
 import { AppEvents, eventEmitter } from '@/utils/eventEmitter';
@@ -22,7 +22,8 @@ import { AppEvents, eventEmitter } from '@/utils/eventEmitter';
 export default function ChecklistsScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const [checklists, setChecklists] = useState<ChecklistItem[]>([]);
+  const [pending, setPending] = useState<ChecklistItem[]>([]);
+  const [doneToday, setDoneToday] = useState<ChecklistItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -33,16 +34,30 @@ export default function ChecklistsScreen() {
     if (!silent) setLoading(true);
     setLoadError(false);
     try {
-      const { data, error } = await supabase
-        .from('checklist_items')
-        .select(checklistItemFields)
-        .eq('employee_id', user.id)
-        .neq('status', 'deactivated')
-        .order('due_date', { ascending: false })
-        .order('due_at', { ascending: true })
-        .order('id');
-      if (error) throw error;
-      setChecklists(data);
+      // As the web: every open item (any day, oldest due first) and what was done today. Completed history is
+      // not loaded, so open items never fall past the API's row limit.
+      const [open, done] = await Promise.all([
+        supabase
+          .from('checklist_items')
+          .select(checklistItemFields)
+          .eq('employee_id', user.id)
+          .in('status', openChecklistStatuses)
+          .order('due_date', { ascending: true })
+          .order('due_at', { ascending: true })
+          .order('id'),
+        supabase
+          .from('checklist_items')
+          .select(checklistItemFields)
+          .eq('employee_id', user.id)
+          .eq('status', 'completed')
+          .eq('due_date', workspaceToday())
+          .order('due_at', { ascending: true })
+          .order('id'),
+      ]);
+      if (open.error) throw open.error;
+      if (done.error) throw done.error;
+      setPending(open.data);
+      setDoneToday(done.data);
     } catch (error) {
       console.error('Failed to load checklists:', error);
       setLoadError(true);
@@ -80,32 +95,37 @@ export default function ChecklistsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>My Checklists</Text>
         <Text style={styles.headerSubtitle}>
-          {loadError ? "Pull down to retry." : `${checklists.length} checklist items`}
+          {loadError ? "Pull down to retry." : `${pending.length} pending · ${doneToday.length} done today`}
         </Text>
       </View>
 
-      {loadError || checklists.length === 0 ? (
+      {loadError || pending.length + doneToday.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Card variant="soft" style={styles.emptyCard}>
             <View style={styles.emptyState}>
               <Icon name="list" size={48} color={colors.mutedForeground} />
-              <Text style={styles.emptyTitle}>{loadError ? "Could not load checklists" : "No checklists assigned"}</Text>
+              <Text style={styles.emptyTitle}>{loadError ? "Could not load checklists" : "You're all caught up"}</Text>
               <Text style={styles.emptyDesc}>
-                {loadError ? "Check your connection and try again." : "Checklists assigned to you will appear here."}
+                {loadError ? "Check your connection and try again." : "No checklist items are pending or due today."}
               </Text>
             </View>
           </Card>
         </View>
       ) : (
-        <View style={styles.checklistList}>
-          {checklists.map((checklist) => (
-            <ChecklistCard
-              key={checklist.id}
-              checklist={checklist}
-              onPress={() => router.push({ pathname: '/checklist-detail', params: { checklistId: checklist.id } })}
-            />
+        <>
+          {([['Pending', pending], ['Done today', doneToday]] as const).map(([title, list]) => list.length > 0 && (
+            <View key={title} style={styles.checklistList}>
+              <Text style={styles.groupTitle} accessibilityRole="header">{title} ({list.length})</Text>
+              {list.map((checklist) => (
+                <ChecklistCard
+                  key={checklist.id}
+                  checklist={checklist}
+                  onPress={() => router.push({ pathname: '/checklist-detail', params: { checklistId: checklist.id } })}
+                />
+              ))}
+            </View>
           ))}
-        </View>
+        </>
       )}
     </ScrollView>
   );
@@ -196,6 +216,12 @@ const styles = StyleSheet.create({
   },
   checklistList: {
     gap: spacing.md,
+  },
+  groupTitle: {
+    fontSize: fontSize.base,
+    fontWeight: '600',
+    color: colors.mutedForeground,
+    paddingHorizontal: spacing.xs,
   },
   checklistCard: {
     padding: spacing.lg,

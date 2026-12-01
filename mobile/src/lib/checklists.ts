@@ -3,6 +3,16 @@ import { supabase, type ChecklistItem } from './supabase';
 export const checklistItemFields = 'id,task,due_date,due_at,status,completed_at';
 export const openChecklistStatuses = ['pending', 'overdue'];
 
+// Today's date in the workspace zone (Asia/Kolkata, UTC+5:30, no DST), as the web's getWorkspaceDate.
+export function workspaceToday(now = new Date()): string {
+  return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10);
+}
+
+/** Midnight at the start of the workspace's today, as an ISO timestamp. */
+export function workspaceDayStartIso(now = new Date()): string {
+  return new Date(`${workspaceToday(now)}T00:00:00+05:30`).toISOString();
+}
+
 export function getChecklistStatus(item: ChecklistItem): ChecklistItem['status'] {
   if (item.status === 'pending' && item.due_at && Date.parse(item.due_at) < Date.now()) {
     return 'overdue';

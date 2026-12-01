@@ -10,7 +10,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import { supabase, Task, Employee } from '../lib/supabase';
-import { openChecklistStatuses } from '../lib/checklists';
+import { openChecklistStatuses, workspaceDayStartIso } from '../lib/checklists';
 import { getFmsWorkItems, type FmsWorkItem } from '../lib/fms';
 import { notificationService } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
@@ -67,32 +67,33 @@ export default function DashboardScreen() {
     if (!user) return;
     
     try {
-      // Fetch tasks assigned to user
-      const { data: tasks } = await supabase
-        .from('tasks')
-        .select(`
-          *,
-          assignee:employees!tasks_assignee_id_fkey(id, name, username)
-        `)
-        .eq('assignee_id', user.id)
-        .not('status', 'in', '(closed,not_required)')
-        .is('completed_at', null)
-        .order('eta', { ascending: true })
-        .limit(10);
+      // The 10 nearest open tasks for the list; the stats are counted on the server, so they are not capped by it.
+      const nowIso = new Date().toISOString();
+      const openTasks = () => supabase.from('tasks').select('id', { count: 'exact', head: true })
+        .eq('assignee_id', user.id).not('status', 'in', '(closed,not_required)').is('completed_at', null);
+      const [{ data: tasks }, pendingCount, overdueCount, doneTodayCount] = await Promise.all([
+        supabase
+          .from('tasks')
+          .select(`
+            *,
+            assignee:employees!tasks_assignee_id_fkey(id, name, username)
+          `)
+          .eq('assignee_id', user.id)
+          .not('status', 'in', '(closed,not_required)')
+          .is('completed_at', null)
+          .order('eta', { ascending: true })
+          .limit(10),
+        // As getTaskStatus: no ETA or an ETA still ahead is pending; a passed ETA is overdue.
+        openTasks().or(`eta.is.null,eta.gte.${nowIso}`),
+        openTasks().lt('eta', nowIso),
+        supabase.from('tasks').select('id', { count: 'exact', head: true })
+          .eq('assignee_id', user.id).gte('completed_at', workspaceDayStartIso()),
+      ]);
+      for (const result of [pendingCount, overdueCount, doneTodayCount]) if (result.error) console.error('Failed to count tasks:', result.error);
 
-      // Calculate stats
-      const now = new Date();
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
-
-      const pendingTasks = tasks?.filter(t => getTaskStatus(t) === 'pending').length || 0;
-      const overdueTasks = tasks?.filter(t => getTaskStatus(t) === 'overdue').length || 0;
-      const completedToday = tasks?.filter(t => 
-        t.status === 'completed' && 
-        t.completed_at && 
-        new Date(t.completed_at) >= todayStart && 
-        new Date(t.completed_at) < todayEnd
-      ).length || 0;
+      const pendingTasks = pendingCount.count ?? 0;
+      const overdueTasks = overdueCount.count ?? 0;
+      const completedToday = doneTodayCount.count ?? 0;
 
       const fmsItems = await getFmsWorkItems(user.id);
 
