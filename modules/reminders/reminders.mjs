@@ -4,27 +4,41 @@ import { dueAt } from '../fms/fms.mjs';
 // Reminders for the person who does the work, in their app notifications (doers have no WhatsApp).
 // Pure planning and wording only; reminders-run.js does the I/O.
 export const newWorkLookbackMs = 30 * 60000;
-export const reminderLookbackMs = 60 * 60000;
+export const dueSoonMinutes = 5;
+export const overdueAfterMinutes = 5;
+export const repeatEveryMinutes = 10;
+// Overdue reminders stop 24 hours after the ETA, so long-forgotten work does not alert every 10 minutes for ever.
+export const reminderLookbackMs = 24 * 60 * 60000;
 export const reminderLookaheadMs = 30 * 60000;
 
-/** The reminder owed at `now`: 30 min before the ETA, at the ETA, then 5 min after. Bounded so an outage never floods. */
-export function userReminderStage(due, now) {
+/**
+ * The reminder owed at `now`: 5 min before the ETA, 5 min after it (overdue), then every 10 min (still_overdue)
+ * until the work is completed, for up to 24 hours. `slot` numbers the 10-minute repeats; one per slot, so an outage never floods.
+ * @returns {{ stage: 'due_soon' | 'overdue' | 'still_overdue', slot: number } | null}
+ */
+export function userReminder(due, now) {
   const minutes = (now.getTime() - Date.parse(due)) / 60000;
   if (Number.isNaN(minutes)) return null;
-  if (minutes >= -30 && minutes < 0) return 'due_soon';
-  if (minutes >= 0 && minutes < 5) return 'overdue';
-  if (minutes >= 5 && minutes < 60) return 'still_overdue';
-  return null;
+  if (minutes >= -dueSoonMinutes && minutes < 0) return { stage: 'due_soon', slot: 0 };
+  if (minutes < overdueAfterMinutes || minutes * 60000 >= reminderLookbackMs) return null;
+  const slot = Math.floor((minutes - overdueAfterMinutes) / repeatEveryMinutes);
+  return { stage: slot === 0 ? 'overdue' : 'still_overdue', slot };
 }
 
-const titles = {
-  due_soon: 'due in 30 minutes',
-  overdue: 'overdue',
-  still_overdue: 'still pending 5 minutes after the ETA',
-};
+function lateBy(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours) return `${minutes} minutes`;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
 
-// The due time is in the dedupe key, so a changed ETA earns fresh reminders.
-const key = (stage, entity, id, due) => `reminder:${stage}:${entity}:${id}:${Date.parse(due)}`;
+function title(reminder) {
+  if (reminder.stage === 'due_soon') return `due in ${dueSoonMinutes} minutes`;
+  return `overdue by ${lateBy(overdueAfterMinutes + reminder.slot * repeatEveryMinutes)}`;
+}
+
+// The due time is in the dedupe key, so a changed ETA earns fresh reminders; the slot makes each repeat its own notice.
+const key = (reminder, entity, id, due) => `reminder:${reminder.stage}:${entity}:${id}:${Date.parse(due)}${reminder.slot ? `:${reminder.slot}` : ''}`;
 
 /**
  * Reminder notifications for open checklist items.
@@ -32,16 +46,16 @@ const key = (stage, entity, id, due) => `reminder:${stage}:${entity}:${id}:${Dat
  */
 export function planChecklistReminders(items, now) {
   return items.flatMap((item) => {
-    const stage = item.employee_id && item.due_at ? userReminderStage(item.due_at, now) : null;
-    if (!stage) return [];
+    const reminder = item.employee_id && item.due_at ? userReminder(item.due_at, now) : null;
+    if (!reminder) return [];
     return [{
       recipient_employee_id: item.employee_id,
-      kind: `checklist_${stage}`,
-      title: `Checklist task ${titles[stage]}`,
+      kind: `checklist_${reminder.stage}`,
+      title: `Checklist task ${title(reminder)}`,
       body: `${item.task} · Due ${formatChecklistDueAt(item.due_at)}`,
       entity_type: 'checklist_item',
       entity_id: item.id,
-      dedupe_key: key(stage, 'checklist_item', item.id, item.due_at),
+      dedupe_key: key(reminder, 'checklist_item', item.id, item.due_at),
     }];
   });
 }
@@ -52,17 +66,17 @@ export function planChecklistReminders(items, now) {
  */
 export function planTaskReminders(tasks, now) {
   return tasks.flatMap((task) => {
-    const stage = task.assignee_id && task.eta ? userReminderStage(task.eta, now) : null;
-    if (!stage) return [];
+    const reminder = task.assignee_id && task.eta ? userReminder(task.eta, now) : null;
+    if (!reminder) return [];
     return [{
       recipient_employee_id: task.assignee_id,
-      kind: `task_${stage}`,
-      title: `Task ${titles[stage]}`,
+      kind: `task_${reminder.stage}`,
+      title: `Task ${title(reminder)}`,
       body: `${task.title} · Due ${formatChecklistDueAt(task.eta)}`,
       entity_type: 'task',
       entity_id: task.id,
       task_id: task.id,
-      dedupe_key: key(stage, 'task', task.id, task.eta),
+      dedupe_key: key(reminder, 'task', task.id, task.eta),
     }];
   });
 }
@@ -84,8 +98,8 @@ export function planFmsReminders(items, steps, now, flowTitle = 'FMS', itemLabel
     if (sinceStart >= 0 && sinceStart <= newWorkLookbackMs) {
       notices.push({ ...base, kind: 'fms_created', title: `New ${flowTitle} work`, dedupe_key: `fms_created:${item.key}:${step.doer_id}` });
     }
-    const stage = userReminderStage(due, now);
-    if (stage) notices.push({ ...base, kind: `fms_${stage}`, title: `${flowTitle} work ${titles[stage]}`, dedupe_key: key(stage, 'fms_item', item.key, due) });
+    const reminder = userReminder(due, now);
+    if (reminder) notices.push({ ...base, kind: `fms_${reminder.stage}`, title: `${flowTitle} work ${title(reminder)}`, dedupe_key: key(reminder, 'fms_item', item.key, due) });
   }
   return notices;
 }
