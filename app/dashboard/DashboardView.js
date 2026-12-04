@@ -18,6 +18,7 @@ import { canCompleteTask, setTaskCompletion } from '../../modules/tasks/task-dat
 import { getWorkItemStatus, sortWorkItemsChronologically } from '../../modules/work-model/work-items.mjs';
 import { ProofDialog, ProofPrompt } from '../../components/TaskProof';
 import { isProofRequiredError } from '../../modules/work/task-proofs';
+import { getWorkspaceDate } from '../../lib/business-time';
 
 const DASHBOARD_PAGE = 20;
 
@@ -95,6 +96,8 @@ export default function DashboardView({ initialData }) {
   const manager = Boolean(data && ['super_admin', 'assigner', 'ea'].includes(data.role));
 
   const metrics = data?.metrics || {};
+  // The tiles count today's work only, so they open the work list on today too.
+  const todayHref = (status) => `/tasks?date=${getWorkspaceDate()}${status ? `&status=${status}` : ''}`;
   const groups = useMemo(() => {
     const query = search.trim().toLowerCase();
     const visible = (items) => sortWorkItemsChronologically((items || []).filter((task) => {
@@ -136,10 +139,10 @@ export default function DashboardView({ initialData }) {
     description={data ? <span suppressHydrationWarning>{greeting()}, {data.name}. Here is your work for today.</span> : 'Loading your workspace…'}
     actions={null}>
     <StatStrip items={[
-      { label: 'Total', value: data ? metrics.total : null, icon: 'clipboard', href: '/tasks' },
-      { label: 'Pending', value: data ? metrics.pending : null, status: 'pending', href: '/tasks?status=pending' },
-      { label: 'Overdue', value: data ? metrics.overdue : null, status: 'overdue', tone: 'danger', href: '/tasks?status=overdue' },
-      { label: 'Completed', value: data ? metrics.completed : null, status: 'completed', href: '/tasks?status=completed' },
+      { label: 'Total', value: data ? metrics.total : null, icon: 'clipboard', href: todayHref() },
+      { label: 'Pending', value: data ? metrics.pending : null, status: 'pending', href: todayHref('pending') },
+      { label: 'Overdue', value: data ? metrics.overdue : null, status: 'overdue', tone: 'danger', href: todayHref('overdue') },
+      { label: 'Completed', value: data ? metrics.completed : null, status: 'completed', href: todayHref('completed') },
     ]} />
     <ProofPrompt target={justCompleted} onAdd={() => setProofTarget(justCompleted)} onDismiss={() => setJustCompleted(null)} />
     <Surface>

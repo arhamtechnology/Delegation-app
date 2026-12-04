@@ -25,7 +25,8 @@ export function validateWorkReportPayload(payload) {
   if (summary.total !== summary.pending + summary.overdue + summary.completed) {
     return { data: null, error: new Error('MIS report returned inconsistent status totals. Check the browser console for the get_work_report diagnostic, then retry.') };
   }
-  return { data: { summary, employees: payload.employees }, error: null };
+  // daily arrives with migration 20261204150000_mis_daily_trend.sql; older databases send none.
+  return { data: { summary, employees: payload.employees, daily: Array.isArray(payload.daily) ? payload.daily : [] }, error: null };
 }
 
 const allowedWorkTypes = new Set(['all', 'task', 'checklist']);

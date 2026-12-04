@@ -58,8 +58,8 @@ test('17. MIS loading does not mask RPC failures with zero totals', async () => 
 
 test('18. selected MIS employee uses the same scoped totals in every report panel', async () => {
   const source = await readFile(new URL('../app/mis/MisView.js', import.meta.url), 'utf8');
-  assert.match(source, /reportCounts\[key\]/);
-  assert.doesNotMatch(source, /\bcounts\[key\]/);
-  assert.match(source, /\{reportCounts\.tasks \|\| 0\}/);
-  assert.match(source, /\{reportCounts\.checklist \|\| 0\}/);
+  // Scores and the trend both follow the selected person; the people table always shows everyone.
+  assert.match(source, /const shownCounts = person \? \(personReport\?\.summary \|\| null\) : counts;/);
+  assert.match(source, /const score = getMisScore\(shownCounts \|\| \{\}\);/);
+  assert.match(source, /getTrendBuckets\(person \? personReport\?\.daily : daily/);
 });

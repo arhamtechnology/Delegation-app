@@ -3,33 +3,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AppShell from '../../components/AppShell';
 import { Icon } from '../../components/Icons';
-import { ClearFiltersButton, FilterDate, FilterSelect, InlineError, ListEmpty, ListSkeleton, StatStrip, StatusIcon, Surface, SurfaceHeader, Toolbar, ToolbarSearch } from '../../components/Workflow';
+import { FilterDate, FilterSelect, InlineError, ListEmpty, ListSkeleton, StatStrip, Surface, SurfaceHeader, Toolbar } from '../../components/Workflow';
 import { WorkColumnsHeader, WorkItemRow } from '../../components/WorkList';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getCurrentEmployee } from '../../modules/identity/auth';
 import { getChecklistTimeZone } from '../../modules/checklists/checklist-data';
+import { getWorkspaceDate } from '../../lib/business-time';
 import { isFreshRender } from '../../lib/render-freshness';
 import { loadMisData } from '../../modules/work/mis';
+import { formatPeriod, getMisScore, getPeriodRange, getTrendBuckets, misPeriods, shiftPeriod } from '../../modules/work/mis-period.mjs';
+import { getWorkReport } from '../../modules/work/work-report';
 import { getWorkItemsPage } from '../../modules/work/work-list-query';
 import { getWorkItemStatus } from '../../modules/work-model/work-items.mjs';
 import { getPageCount, WORK_PAGE_SIZE } from '../../modules/work-model/work-list.mjs';
 
-const reportStatuses = [
-  ['Pending', 'pending', 'bg-[#9aa0ad]'],
-  ['Overdue', 'overdue', 'bg-destructive'],
-  ['Completed', 'completed', 'bg-brand'],
-];
+// Validated pair (dataviz validator, light surface): red = not done, amber = not done on time.
+const NOT_DONE = 'bg-destructive';
+const NOT_ON_TIME = 'bg-amber-600';
 
-function formatReportDateTime(value) {
+function formatDateTime(value, withTime = true) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('en-IN', { timeZone: getChecklistTimeZone(), day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
-}
-
-function getCompletedLabel(workItem) {
-  return workItem.completed_at ? formatReportDateTime(workItem.completed_at) : '—';
+  return new Intl.DateTimeFormat('en-IN', { timeZone: getChecklistTimeZone(), day: 'numeric', month: 'short', year: 'numeric', ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}) }).format(date);
 }
 
 function escapeCsv(value) {
@@ -47,10 +44,52 @@ function csvDateAndTime(value) {
   ];
 }
 
+const percent = (value) => (value === null ? '–' : `${value}%`);
+const rowScore = (row) => getMisScore({ completed: row.completed_work, overdue: row.overdue_work, onTime: row.on_time_work });
+
+function Legend() {
+  return <div className="flex flex-wrap items-center gap-4 text-[13.5px] text-muted-foreground">
+    <span className="flex items-center gap-1.5"><span className={cn('size-2.5 rounded-sm', NOT_DONE)} />Work not done</span>
+    <span className="flex items-center gap-1.5"><span className={cn('size-2.5 rounded-sm', NOT_ON_TIME)} />Not done on time</span>
+  </div>;
+}
+
+function Meter({ value, color }) {
+  return <span className="flex items-center justify-end gap-2">
+    <span className="h-1.5 w-10 overflow-hidden rounded-full bg-muted sm:w-16"><span className={cn('block h-full rounded-full', color)} style={{ width: `${value || 0}%` }} /></span>
+    <span className="w-10 text-right tabular-nums text-foreground">{percent(value)}</span>
+  </span>;
+}
+
+function TrendChart({ buckets }) {
+  const [active, setActive] = useState(null);
+  const shown = buckets.find((bucket) => bucket.key === active);
+  const labelEvery = Math.ceil(buckets.length / 16);
+  return <div className="px-4 pt-3 pb-4">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><Legend /><span className="min-h-5 text-[13.5px] text-muted-foreground tabular-nums">{shown ? (shown.planned ? `${shown.label}: ${shown.planned} planned · ${shown.notDone} not done (${shown.notDonePercent}%) · ${shown.notOnTime} not on time (${shown.notOnTimePercent}%)` : `${shown.label}: nothing due`) : 'Point at a bar for details'}</span></div>
+    <div className="no-scrollbar overflow-x-auto pt-2">
+      <div className="relative h-48" style={{ minWidth: buckets.length * 18 }}>
+        {[100, 50, 0].map((line) => <div key={line} className="absolute inset-x-0 flex items-center gap-2" style={{ bottom: `${line}%`, transform: 'translateY(50%)' }}><span className="w-9 text-right text-[12px] text-muted-foreground tabular-nums">{line}%</span><span className="h-px flex-1 bg-border/70" /></div>)}
+        <div className="absolute inset-y-0 right-0 left-11 flex items-end gap-[2px]">
+          {buckets.map((bucket) => <button key={bucket.key} type="button" aria-label={bucket.planned ? `${bucket.label}: ${bucket.notDonePercent}% not done, ${bucket.notOnTimePercent}% not done on time` : `${bucket.label}: nothing due`} onMouseEnter={() => setActive(bucket.key)} onFocus={() => setActive(bucket.key)} onMouseLeave={() => setActive(null)} onBlur={() => setActive(null)} className={cn('flex h-full flex-1 items-end justify-center gap-[2px] rounded-sm outline-none', active === bucket.key && 'bg-muted/70')}>
+            <span className={cn('w-full max-w-3 rounded-t-[3px]', NOT_DONE)} style={{ height: `${bucket.notDonePercent || 0}%` }} />
+            <span className={cn('w-full max-w-3 rounded-t-[3px]', NOT_ON_TIME)} style={{ height: `${bucket.notOnTimePercent || 0}%` }} />
+          </button>)}
+        </div>
+      </div>
+      <div className="mt-1.5 ml-11 flex gap-[2px]" style={{ minWidth: buckets.length * 18 - 44 }}>{buckets.map((bucket, index) => <span key={bucket.key} className="flex-1 text-center text-[12px] text-muted-foreground tabular-nums">{index % labelEvery === 0 ? bucket.label : ''}</span>)}</div>
+    </div>
+  </div>;
+}
+
 export default function MisView({ initialData }) {
+  const today = getWorkspaceDate();
   const [employees, setEmployees] = useState(initialData?.employees || []);
   const [employeeRows, setEmployeeRows] = useState(initialData?.employeeRows || []);
-  const [counts, setCounts] = useState(initialData?.counts || { total: 0, pending: 0, overdue: 0, completed: 0, onTime: 0, tasks: 0, checklist: 0 });
+  const [counts, setCounts] = useState(initialData?.counts || { total: 0, pending: 0, overdue: 0, completed: 0, onTime: 0 });
+  const [daily, setDaily] = useState(initialData?.daily || []);
+  const [startedOn, setStartedOn] = useState(initialData?.startedOn || null);
+  const [personReport, setPersonReport] = useState(null);
   const skipFirstLoadRef = useRef(Boolean(initialData));
   const [detailWorkItems, setDetailWorkItems] = useState([]);
   const [detailPage, setDetailPage] = useState(0);
@@ -60,20 +99,14 @@ export default function MisView({ initialData }) {
   const detailRequestId = useRef(0);
   const reportRequestId = useRef(0);
   const reportAbortRef = useRef(null);
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [mode, setMode] = useState('month');
+  const [anchor, setAnchor] = useState(today);
+  const [custom, setCustom] = useState(() => getPeriodRange('month', today));
   const [employeeFilter, setEmployeeFilter] = useState('all');
   const [workType, setWorkType] = useState('all');
-  const [status, setStatus] = useState('all');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => window.clearTimeout(timer);
-  }, [search]);
+  const { from, to } = getPeriodRange(mode, anchor, custom);
 
   const load = useCallback(async () => {
     reportAbortRef.current?.abort();
@@ -88,8 +121,7 @@ export default function MisView({ initialData }) {
       if (controller.signal.aborted || reportRequestId.current !== requestId) return;
       if (!user) return;
       if (employeeError || !employee) throw employeeError || new Error('Unable to load your workspace profile. Please try again.');
-      // People list and report run together; the profile is usually cached already.
-      const response = await loadMisData({ employee, filters: { workType, status, from, to, search: debouncedSearch }, signal: controller.signal });
+      const response = await loadMisData({ employee, filters: { workType, from, to }, signal: controller.signal, includeStartDates: !startedOn });
       if (controller.signal.aborted || reportRequestId.current !== requestId) return;
       if (response.error) throw response.error;
       if (!response.data?.counts || !Array.isArray(response.data.employeeRows)) {
@@ -98,6 +130,8 @@ export default function MisView({ initialData }) {
       setEmployees(response.data.employees);
       setEmployeeRows(response.data.employeeRows);
       setCounts(response.data.counts);
+      setDaily(response.data.daily || []);
+      if (response.data.startedOn) setStartedOn(response.data.startedOn);
     } catch (loadError) {
       if (!controller.signal.aborted && reportRequestId.current === requestId) {
         console.error('[mis] report load failed', { message: loadError.message || 'Unknown report loading error' });
@@ -106,12 +140,24 @@ export default function MisView({ initialData }) {
     } finally {
       if (!controller.signal.aborted && reportRequestId.current === requestId) setLoading(false);
     }
-  }, [debouncedSearch, from, status, to, workType]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from, to, workType]);
 
   useEffect(() => {
     if (skipFirstLoadRef.current) { skipFirstLoadRef.current = false; setLoading(false); if (isFreshRender(initialData)) return; }
     load();
   }, [initialData, load]);
+
+  // A selected person gets their own scores and trend; the people table keeps showing everyone.
+  useEffect(() => {
+    setPersonReport(null);
+    if (employeeFilter === 'all') return undefined;
+    const controller = new AbortController();
+    getWorkReport({ employeeId: employeeFilter, workType, from, to, signal: controller.signal }).then((response) => {
+      if (!controller.signal.aborted) setPersonReport(response.data || { summary: null, daily: [] });
+    });
+    return () => controller.abort();
+  }, [employeeFilter, from, to, workType]);
 
   useEffect(() => {
     const requestId = detailRequestId.current + 1;
@@ -131,11 +177,10 @@ export default function MisView({ initialData }) {
         page: detailPage,
         pageSize: WORK_PAGE_SIZE,
         employeeId: employeeFilter,
-        status,
+        status: 'all',
         workType,
         fromDate: from,
         toDate: to,
-        search: debouncedSearch,
         includeCount: detailPage === 0,
         signal: controller.signal,
       });
@@ -148,144 +193,111 @@ export default function MisView({ initialData }) {
 
     loadEmployeeDetail();
     return () => controller.abort();
-  }, [debouncedSearch, detailPage, employeeFilter, from, status, to, workType]);
+  }, [detailPage, employeeFilter, from, to, workType]);
 
-  useEffect(() => { setDetailPage(0); }, [debouncedSearch, employeeFilter, from, status, to, workType]);
+  useEffect(() => { setDetailPage(0); }, [employeeFilter, from, to, workType]);
   useEffect(() => () => reportAbortRef.current?.abort(), []);
 
-  const filteredDetailWorkItems = detailWorkItems;
   const detailPageCount = getPageCount(detailTotal, WORK_PAGE_SIZE);
-  const selectedEmployeeRow = employeeFilter === 'all' ? null : employeeRows.find((row) => row.employee_id === employeeFilter);
-  const reportCounts = selectedEmployeeRow ? {
-    total: selectedEmployeeRow.total_work,
-    pending: selectedEmployeeRow.pending_work,
-    overdue: selectedEmployeeRow.overdue_work,
-    completed: selectedEmployeeRow.completed_work,
-    onTime: selectedEmployeeRow.on_time_work,
-    tasks: selectedEmployeeRow.tasks_work,
-    checklist: selectedEmployeeRow.checklist_work,
-  } : counts;
-  const completionRate = reportCounts.total ? Math.round((reportCounts.completed / reportCounts.total) * 100) : 0;
-  const onTimeRate = reportCounts.completed ? Math.round((reportCounts.onTime / reportCounts.completed) * 100) : 0;
+  const person = employeeFilter !== 'all';
+  const shownCounts = person ? (personReport?.summary || null) : counts;
+  const score = getMisScore(shownCounts || {});
+  const upcoming = shownCounts?.pending || 0;
+  const buckets = getTrendBuckets(person ? personReport?.daily : daily, { from, to });
+  const peopleRows = employeeRows.map((row) => ({ ...row, score: rowScore(row) }))
+    .sort((left, right) => (right.score.notOnTimePercent ?? -1) - (left.score.notOnTimePercent ?? -1) || left.employee_name.localeCompare(right.employee_name));
+  const selectedName = employees.find((employee) => employee.id === employeeFilter)?.name || employeeRows.find((row) => row.employee_id === employeeFilter)?.employee_name || 'Selected person';
+  const periodLabel = formatPeriod(mode, { from, to });
 
-  function clearFilters() {
-    setSearch('');
-    setEmployeeFilter('all');
-    setWorkType('all');
-    setFrom('');
-    setTo('');
-    setStatus('all');
-  }
-
-  function selectEmployee(employeeId) {
-    setDetailPage(0);
-    setEmployeeFilter(employeeId);
-  }
-
-  function clearSelection() {
-    setDetailPage(0);
-    setEmployeeFilter('all');
+  function changeMode(nextMode) {
+    if (nextMode === 'custom') setCustom({ from, to });
+    setMode(nextMode);
   }
 
   function exportCsv() {
-    const header = employeeFilter === 'all'
-      ? ['Employee', 'Total Work', 'Pending', 'Overdue', 'Completed', 'On-time %']
-      : ['Type', 'Employee ID', 'Employee', 'Email', 'Task', 'Priority', 'Status', 'Original Scheduled Date', 'Follow-up Date', 'Due Date', 'Due Time', 'Completed Date', 'Completed Time'];
-    const values = employeeFilter === 'all'
-      ? employeeRows.map((row) => [row.employee_name, row.total_work, row.pending_work, row.overdue_work, row.completed_work, `${row.on_time_percent}%`])
-      : filteredDetailWorkItems.map((workItem) => {
+    const header = person
+      ? ['Type', 'Employee', 'Task', 'Priority', 'Status', 'Due Date', 'Due Time', 'Completed Date', 'Completed Time']
+      : ['Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)'];
+    const values = person
+      ? detailWorkItems.map((workItem) => {
         const [dueDate, dueTime] = csvDateAndTime(workItem.kind === 'checklist' ? workItem.due_at : workItem.eta);
         const [completedDate, completedTime] = csvDateAndTime(workItem.completed_at);
-        return [
-          workItem.kind === 'checklist' ? 'Checklist' : 'Task',
-          workItem.employeeId || workItem.assignee_id || '',
-          workItem.employeeName || workItem.assignee?.name || '',
-          workItem.employeeEmail || workItem.assignee?.email || '',
-          workItem.title || '',
-          workItem.priority || 'normal',
-          getWorkItemStatus(workItem),
-          workItem.originalScheduledDate || '',
-          workItem.followUpDate || '',
-          dueDate,
-          dueTime,
-          completedDate,
-          completedTime,
-        ];
-      });
-    const csv = [header, ...values].map((line) => line.map(escapeCsv).join(',')).join('\n');
+        return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem), dueDate || workItem.due_date || '', dueTime, completedDate, completedTime];
+      })
+      : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work]);
+    const csv = [[`MIS report: ${periodLabel}`], header, ...values].map((line) => line.map(escapeCsv).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'delegation-overall-work-mis.csv';
+    link.download = `mis-${from || 'all'}-to-${to || 'all'}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
   }
 
-  const filtersActive = Boolean(search || employeeFilter !== 'all' || workType !== 'all' || from || to || status !== 'all');
-  const selectedName = employees.find((employee) => employee.id === employeeFilter)?.name || 'Selected employee';
-  return <AppShell title="MIS reports" description="Overall work, delivery and follow-through across the team." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading}><Icon name="download" size={15} />Export CSV</Button></>}>
+  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading}><Icon name="download" size={15} />Export CSV</Button></>}>
     <div className="report-print-title">MIS REPORT</div>
-    <div className="report-print-summary"><span>Period: {from || 'All dates'}{to ? ` to ${to}` : ''}</span><span>Employee: {employeeFilter === 'all' ? 'All employees' : selectedName}</span><span>Status: {status === 'all' ? 'All status' : status}</span><span>Work type: {workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}</span></div>
+    <div className="report-print-summary"><span>Period: {periodLabel}</span><span>Employee: {person ? selectedName : 'All employees'}</span><span>Work type: {workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}</span></div>
+
     <Surface>
-      <Toolbar search={<ToolbarSearch value={search} onChange={setSearch} placeholder="Search people, tasks, or checklist work" label="Search overall work report" />}>
-        <FilterSelect label="Person" value={employeeFilter} onChange={(value) => { setDetailPage(0); setEmployeeFilter(value); }}><option value="all">Everyone</option>{employees.map((employee) => <option value={employee.id} key={employee.id}>{employee.name}</option>)}</FilterSelect>
+      <Toolbar>
+        <div role="tablist" aria-label="Report period" className="inline-flex h-8 shrink-0 rounded-md border border-input bg-muted/40 p-0.5 max-sm:h-9">
+          {misPeriods.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={mode === value} onClick={() => changeMode(value)} className={cn('rounded-[5px] px-2.5 text-[14px] font-medium text-muted-foreground transition-colors hover:text-foreground', mode === value && 'bg-background text-foreground shadow-xs')}>{label}</button>)}
+        </div>
+        {mode === 'custom' ? <>
+          <FilterDate label="From" value={custom.from} onChange={(value) => setCustom((current) => ({ ...current, from: value }))} />
+          <FilterDate label="To" value={custom.to} onChange={(value) => setCustom((current) => ({ ...current, to: value }))} />
+        </> : <div className="inline-flex h-8 shrink-0 items-center rounded-md border border-input max-sm:h-9">
+          <button type="button" aria-label="Previous period" className="grid h-full w-8 place-items-center text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setAnchor((value) => shiftPeriod(mode, value, -1))}><Icon name="chevronRight" size={15} className="rotate-180" /></button>
+          <label className="relative flex h-full items-center border-x border-input px-2.5 text-[14px] font-medium">
+            <Icon name="calendar" size={14} className="mr-1.5 text-muted-foreground" />{periodLabel}
+            <input type={mode === 'month' ? 'month' : 'date'} aria-label="Pick a date" className="absolute inset-0 cursor-pointer opacity-0" value={mode === 'month' ? anchor.slice(0, 7) : anchor} onChange={(event) => event.target.value && setAnchor(mode === 'month' ? `${event.target.value}-01` : event.target.value)} />
+          </label>
+          <button type="button" aria-label="Next period" className="grid h-full w-8 place-items-center text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setAnchor((value) => shiftPeriod(mode, value, 1))}><Icon name="chevronRight" size={15} /></button>
+        </div>}
+        {mode !== 'custom' && anchor !== today && <Button variant="ghost" size="sm" className="h-8" onClick={() => setAnchor(today)}>Today</Button>}
+        <FilterSelect label="Person" value={employeeFilter} onChange={setEmployeeFilter}><option value="all">Everyone</option>{employees.map((employee) => <option value={employee.id} key={employee.id}>{employee.name}</option>)}</FilterSelect>
         <FilterSelect label="Type" value={workType} onChange={setWorkType}><option value="all">All work</option><option value="task">Tasks</option><option value="checklist">Checklist</option></FilterSelect>
-        <FilterSelect label="Status" value={status} onChange={setStatus}><option value="all">Any</option><option value="pending">Pending</option><option value="overdue">Overdue</option><option value="completed">Completed</option></FilterSelect>
-        <FilterDate label="From" value={from} onChange={setFrom} />
-        <FilterDate label="To" value={to} onChange={setTo} />
-        <ClearFiltersButton visible={filtersActive} onClick={clearFilters} />
       </Toolbar>
+      {startedOn?.registered && <p className="px-4 py-2 text-[13.5px] text-muted-foreground"><Icon name="clock" size={13} className="mr-1.5 inline -translate-y-px" />Work registered since <span className="font-medium text-foreground">{formatDateTime(startedOn.registered, false)}</span>{startedOn.completed && <> · first work marked complete <span className="font-medium text-foreground">{formatDateTime(startedOn.completed, false)}</span></>}</p>}
       <InlineError message={error} onRetry={load} />
     </Surface>
+
     <StatStrip items={[
-      { label: employeeFilter === 'all' ? 'Total work' : `${selectedName.split(' ')[0]}'s work`, value: reportCounts.total, icon: 'clipboard', hint: `${reportCounts.tasks || 0} tasks · ${reportCounts.checklist || 0} checklist` },
-      { label: 'Pending', value: reportCounts.pending, status: 'pending' },
-      { label: 'Overdue', value: reportCounts.overdue, status: 'overdue', tone: 'danger' },
-      { label: 'Completed', value: reportCounts.completed, status: 'completed', hint: `${completionRate}% done · ${onTimeRate}% on time` },
+      { label: 'Work not done', value: shownCounts ? percent(score.notDonePercent) : null, status: 'overdue', tone: score.notDonePercent ? 'danger' : undefined, hint: `${score.notDone} of ${score.planned} planned` },
+      { label: 'Not done on time', value: shownCounts ? percent(score.notOnTimePercent) : null, icon: 'clock', tone: score.notOnTimePercent ? 'danger' : undefined, hint: `${score.notOnTime} of ${score.planned} late or not done` },
+      { label: 'Planned work', value: shownCounts ? score.planned : null, icon: 'clipboard', hint: `${shownCounts?.completed || 0} done · ${score.notDone} not done` },
+      { label: 'Upcoming', value: shownCounts ? upcoming : null, status: 'pending', hint: 'Not due yet, not counted' },
     ]} />
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <Surface>
-        <SurfaceHeader title="People" description="Select a person to see their work below." />
-        {loading ? <ListSkeleton rows={5} /> : employeeRows.length ? <>
-          <div className="hidden h-9 grid-cols-[minmax(0,1fr)_repeat(4,64px)_120px] items-center gap-2 border-b border-border bg-muted/50 px-4 text-[13px] font-medium text-muted-foreground sm:grid"><span>Person</span><span className="text-right">Total</span><span className="text-right">Pending</span><span className="text-right">Overdue</span><span className="text-right">Done</span><span className="text-right">On time</span></div>
-          <ul className="divide-y divide-border/70">{employeeRows.map((row) => {
-            const selected = employeeFilter === row.employee_id;
-            return <li key={row.employee_id}>
-              <button type="button" aria-pressed={selected} onClick={() => (selected ? clearSelection() : selectEmployee(row.employee_id))} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left text-[14.5px] transition-colors hover:bg-muted/50 sm:grid-cols-[minmax(0,1fr)_repeat(4,64px)_120px] sm:gap-2 sm:px-4', selected && 'bg-brand-soft/60 hover:bg-brand-soft')}>
-                <span className={cn('truncate font-medium', selected ? 'text-brand-dark' : 'text-foreground')}>{row.employee_name}</span>
-                <span className="text-right tabular-nums sm:text-foreground"><span className="text-muted-foreground sm:hidden">Total </span>{row.total_work}</span>
-                <span className="col-span-2 flex gap-3 text-[13.5px] text-muted-foreground tabular-nums sm:hidden"><span>{row.pending_work} pending</span><span className={row.overdue_work ? 'text-destructive' : ''}>{row.overdue_work} overdue</span><span>{row.completed_work} done</span><span className="ml-auto">{row.on_time_percent}% on time</span></span>
-                <span className="hidden text-right text-muted-foreground tabular-nums sm:block">{row.pending_work}</span>
-                <span className={cn('hidden text-right tabular-nums sm:block', row.overdue_work ? 'font-medium text-destructive' : 'text-muted-foreground')}>{row.overdue_work}</span>
-                <span className="hidden text-right text-muted-foreground tabular-nums sm:block">{row.completed_work}</span>
-                <span className="hidden items-center justify-end gap-2 sm:flex"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, row.on_time_percent)}%` }} /></span><span className="w-9 text-right text-muted-foreground tabular-nums">{row.on_time_percent}%</span></span>
-              </button>
-            </li>;
-          })}</ul>
-        </> : <ListEmpty icon="chart" title="No report data" description="Performance appears once work is assigned." />}
-      </Surface>
-      <div className="grid content-start gap-4">
-        <Surface className="p-4">
-          <h2 className="mb-3 text-[14px] font-semibold text-foreground">Status breakdown</h2>
-          <div className="mb-3 flex h-2 overflow-hidden rounded-full bg-muted">{reportStatuses.map(([label, key, color]) => <span key={key} className={color} style={{ width: `${reportCounts.total ? (reportCounts[key] / reportCounts.total) * 100 : 0}%` }} title={label} />)}</div>
-          <div className="grid gap-2">{reportStatuses.map(([label, key]) => <div key={key} className="flex items-center gap-2 text-[14px]"><StatusIcon status={key} size={14} /><span className="text-muted-foreground">{label}</span><span className="ml-auto font-medium tabular-nums">{reportCounts[key]}</span><span className="w-10 text-right text-muted-foreground tabular-nums">{reportCounts.total ? Math.round((reportCounts[key] / reportCounts.total) * 100) : 0}%</span></div>)}</div>
-        </Surface>
-        <Surface className="p-4">
-          <h2 className="mb-3 text-[14px] font-semibold text-foreground">Delivery health</h2>
-          <dl className="grid gap-2 text-[14px]">
-            <div className="flex justify-between"><dt className="text-muted-foreground">Completion rate</dt><dd className="font-medium tabular-nums">{completionRate}%</dd></div>
-            <div className="flex justify-between"><dt className="text-muted-foreground">On-time rate</dt><dd className="font-medium tabular-nums">{onTimeRate}%</dd></div>
-            <div className="flex justify-between"><dt className="text-muted-foreground">Tasks</dt><dd className="font-medium tabular-nums">{reportCounts.tasks || 0}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted-foreground">Checklist items</dt><dd className="font-medium tabular-nums">{reportCounts.checklist || 0}</dd></div>
-          </dl>
-        </Surface>
-      </div>
-    </div>
-    {employeeFilter !== 'all' && <Surface className="report-detail-panel">
-      <SurfaceHeader title={`${selectedName}'s work`} description="Every regular task and generated checklist occurrence in this view." actions={<Button variant="ghost" size="sm" className="h-8" onClick={clearSelection}><Icon name="close" size={14} />Clear person</Button>} />
-      {detailLoading ? <ListSkeleton rows={4} /> : detailError ? <InlineError message={detailError} /> : filteredDetailWorkItems.length ? <><WorkColumnsHeader showPerson={false} extraLabel="Completed" /><ul className="divide-y divide-border/70">{filteredDetailWorkItems.map((workItem) => <WorkItemRow key={`${workItem.kind}-${workItem.id}`} workItem={workItem} showAssignee={false} extra={getWorkItemStatus(workItem) === 'completed' ? getCompletedLabel(workItem) : ''} />)}</ul></> : <ListEmpty icon="clipboard" title="No work found for this person" description="Try a different report filter to see matching work." />}
+
+    <Surface>
+      <SurfaceHeader title={person ? `${selectedName}: trend` : 'Trend'} description={`${periodLabel}. Lower is better.`} />
+      {loading || (person && !personReport) ? <ListSkeleton rows={3} /> : buckets.some((bucket) => bucket.planned) ? <TrendChart buckets={buckets} /> : score.planned ? <ListEmpty icon="chart" title="Trend not available yet" description="Apply database migration 20261204150000_mis_daily_trend.sql, then reload." /> : <ListEmpty icon="chart" title="Nothing due in this period" description="Pick another period to see the trend." />}
+    </Surface>
+
+    <Surface>
+      <SurfaceHeader title="People" description="Worst on-time score first. Select a person to see their work." actions={<Legend />} />
+      {loading ? <ListSkeleton rows={5} /> : peopleRows.length ? <>
+        <div className="hidden h-9 grid-cols-[minmax(0,1fr)_72px_72px_130px_130px] items-center gap-3 border-b border-border bg-muted/50 px-4 text-[13px] font-medium text-muted-foreground sm:grid"><span>Person</span><span className="text-right">Planned</span><span className="text-right">Not done</span><span className="text-right">Not done %</span><span className="text-right">Not on time %</span></div>
+        <ul className="divide-y divide-border/70">{peopleRows.map((row) => {
+          const selected = employeeFilter === row.employee_id;
+          return <li key={row.employee_id}>
+            <button type="button" aria-pressed={selected} onClick={() => setEmployeeFilter(selected ? 'all' : row.employee_id)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-left text-[14.5px] transition-colors hover:bg-muted/50 sm:grid-cols-[minmax(0,1fr)_72px_72px_130px_130px] sm:px-4', selected && 'bg-brand-soft/60 hover:bg-brand-soft')}>
+              <span className={cn('truncate font-medium', selected ? 'text-brand-dark' : 'text-foreground')}>{row.employee_name}</span>
+              <span className="text-right text-muted-foreground tabular-nums"><span className="sm:hidden">Planned </span>{row.score.planned}</span>
+              <span className={cn('hidden text-right tabular-nums sm:block', row.score.notDone ? 'font-medium text-destructive' : 'text-muted-foreground')}>{row.score.notDone}</span>
+              <span className="max-sm:flex max-sm:items-center max-sm:gap-1.5"><span className="text-[13px] whitespace-nowrap text-muted-foreground sm:hidden">Not done</span><Meter value={row.score.notDonePercent} color={NOT_DONE} /></span>
+              <span className="max-sm:flex max-sm:items-center max-sm:justify-end max-sm:gap-1.5"><span className="text-[13px] whitespace-nowrap text-muted-foreground sm:hidden">Not on time</span><Meter value={row.score.notOnTimePercent} color={NOT_ON_TIME} /></span>
+            </button>
+          </li>;
+        })}</ul>
+      </> : <ListEmpty icon="chart" title="No report data" description="Scores appear once work is assigned in this period." />}
+    </Surface>
+
+    {person && <Surface className="report-detail-panel">
+      <SurfaceHeader title={`${selectedName}'s work`} description={periodLabel} actions={<Button variant="ghost" size="sm" className="h-8" onClick={() => setEmployeeFilter('all')}><Icon name="close" size={14} />Clear person</Button>} />
+      {detailLoading ? <ListSkeleton rows={4} /> : detailError ? <InlineError message={detailError} /> : detailWorkItems.length ? <><WorkColumnsHeader showPerson={false} extraLabel="Completed" /><ul className="divide-y divide-border/70">{detailWorkItems.map((workItem) => <WorkItemRow key={`${workItem.kind}-${workItem.id}`} workItem={workItem} showAssignee={false} extra={workItem.completed_at ? formatDateTime(workItem.completed_at) : ''} />)}</ul></> : <ListEmpty icon="clipboard" title="No work in this period" description="Pick another period to see this person's work." />}
       {detailPageCount > 1 && <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-[14px] text-muted-foreground"><span className="tabular-nums">Page {detailPage + 1} of {detailPageCount}</span><div className="flex gap-1.5"><Button variant="outline" size="sm" className="h-8" onClick={() => setDetailPage((value) => Math.max(0, value - 1))} disabled={detailPage === 0}>Previous</Button><Button variant="outline" size="sm" className="h-8" onClick={() => setDetailPage((value) => Math.min(detailPageCount - 1, value + 1))} disabled={detailPage + 1 >= detailPageCount}>Next</Button></div></div>}
     </Surface>}
   </AppShell>;
