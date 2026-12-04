@@ -1,5 +1,5 @@
 import { formatChecklistDueAt } from '../checklists/checklist-time.js';
-import { dueAt } from '../fms/fms.mjs';
+import { doerOf, dueAt } from '../fms/fms.mjs';
 
 // Reminders for the person who does the work, in their app notifications (doers have no WhatsApp).
 // Pure planning and wording only; reminders-run.js does the I/O.
@@ -82,7 +82,7 @@ export function planTaskReminders(tasks, now) {
 }
 
 /**
- * New-work and reminder notifications for open FMS items, to the doer of each step.
+ * New-work and reminder notifications for open FMS items, to the item's doer (lead follow-ups: the BDM) or the step's.
  * @param {{ key: string, step: string, order_no: string, customer?: string | null, started_at: string }[]} items
  * @param {Map<string, { name: string, eta_minutes: number, doer_id: string | null }>} steps
  */
@@ -90,13 +90,14 @@ export function planFmsReminders(items, steps, now, flowTitle = 'FMS', itemLabel
   const notices = [];
   for (const item of items) {
     const step = steps.get(item.step);
-    if (!step?.doer_id) continue;
+    const doerId = doerOf(item, step);
+    if (!step || !doerId) continue;
     const due = dueAt(item, step);
     const body = `${step.name} · ${itemLabel} ${item.order_no}${item.customer ? ` · ${item.customer}` : ''} · Due ${formatChecklistDueAt(due)}`;
-    const base = { recipient_employee_id: step.doer_id, body, entity_type: 'fms_item' };
+    const base = { recipient_employee_id: doerId, body, entity_type: 'fms_item' };
     const sinceStart = now.getTime() - Date.parse(item.started_at);
     if (sinceStart >= 0 && sinceStart <= newWorkLookbackMs) {
-      notices.push({ ...base, kind: 'fms_created', title: `New ${flowTitle} work`, dedupe_key: `fms_created:${item.key}:${step.doer_id}` });
+      notices.push({ ...base, kind: 'fms_created', title: `New ${flowTitle} work`, dedupe_key: `fms_created:${item.key}:${doerId}` });
     }
     const reminder = userReminder(due, now);
     if (reminder) notices.push({ ...base, kind: `fms_${reminder.stage}`, title: `${flowTitle} work ${title(reminder)}`, dedupe_key: key(reminder, 'fms_item', item.key, due) });

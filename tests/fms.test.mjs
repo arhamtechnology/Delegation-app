@@ -83,3 +83,31 @@ test('fms 5: toll-free alerts name the job card and technician; the feed call na
   });
   assert.equal(body.process, 'service_tollfree');
 });
+
+test('fms 6: lead follow-ups carry their own due time and doer (the BDM, matched by first name)', async () => {
+  const { doerOf, employeeForName } = await import('../modules/fms/fms.mjs');
+  const { planFmsReminders } = await import('../modules/reminders/reminders.mjs');
+  const employees = [{ id: 'shr', name: 'Shreyansh Barh' }, { id: 'mon', name: 'Monika Tandon' }, { id: 'a1', name: 'Amit A' }, { id: 'a2', name: 'amit B' }];
+  assert.equal(employeeForName('Shreyansh Barha', employees), 'shr');
+  assert.equal(employeeForName('MONIKA', employees), 'mon');
+  assert.equal(employeeForName('Amit Kumar', employees), null); // two Amits: nobody
+  assert.equal(employeeForName(null, employees), null);
+
+  const due = '2026-12-05T09:00:00.000Z'; // 2:30 PM India
+  const row = feedRowToItem({ key: 'lead_fu:1', step: 'follow_up', order_id: 'l1', order_no: 'Sharma Electronics', customer: 'Ravi · +9190', ref: 'AJAY TIWARI', started_at: start, due_at: due, doer: 'Monika Tandon' }, 'lead_follow_up', start, 'mon');
+  assert.equal(row.due_at, due);
+  assert.equal(row.doer_id, 'mon');
+  const step = { name: 'Lead follow-up call', eta_minutes: 1440, doer_id: null };
+  assert.equal(dueAt(row, step), due);
+  assert.equal(doerOf(row, step), 'mon');
+  assert.equal(doerOf({ ...row, doer_id: null }, { ...step, doer_id: 'ea' }), 'ea');
+
+  const minus = (minutes) => new Date(Date.parse(due) - minutes * 60000);
+  const leadSteps = new Map([['follow_up', step]]);
+  const [notice] = planFmsReminders([row], leadSteps, minus(4), 'Leads FMS', 'Shop');
+  assert.equal(notice.kind, 'fms_due_soon');
+  assert.equal(notice.recipient_employee_id, 'mon');
+  assert.match(notice.body, /Lead follow-up call · Shop Sharma Electronics · Ravi/);
+  assert.deepEqual(planFmsReminders([row], leadSteps, minus(10), 'Leads FMS', 'Shop').filter((n) => n.kind !== 'fms_created'), []);
+  assert.deepEqual(planFmsReminders([{ ...row, doer_id: null }], leadSteps, minus(4)), []);
+});

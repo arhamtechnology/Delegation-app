@@ -5,6 +5,7 @@ import { fmsItemLabel, fmsRefLabel } from '../work-model/fms-flows.mjs';
 export const stepCodes = new Set([
   'approval', 'dispatch', 'invoice', 'transport',
   'assign', 'parts', 'resolution_inhouse', 'resolution_outstate', 'resolution_outsource', 'cust_call', 'return_inhouse', 'return_outside', 'claim', 'payment',
+  'follow_up',
 ]);
 export const feedLookbackMs = 3 * 24 * 60 * 60000;
 export const assignedLookbackMs = 30 * 60000;
@@ -13,8 +14,26 @@ export const overdueWindowMs = 60 * 60000;
 export const escalateAfterMs = 60 * 60000;
 
 
+/** The item's own due time when the ERP sets one (lead follow-ups), else the step start plus its ETA. */
 export function dueAt(item, step) {
+  if (item.due_at) return new Date(item.due_at).toISOString();
   return new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString();
+}
+
+/** Who does an item: its own doer (the lead's BDM) or the step's. */
+export const doerOf = (item, step) => item.doer_id || step?.doer_id || null;
+
+/**
+ * Employee id for an ERP person's name, matched on the first name (the ERP and Delegation spell surnames
+ * differently, e.g. "Shreyansh Barha" / "Shreyansh Barh"); null when no active employee or more than one matches.
+ * @param {{ id: string, name: string }[]} employees
+ */
+export function employeeForName(name, employees) {
+  const first = (value) => String(value || '').trim().split(/\s+/)[0].toLowerCase();
+  const wanted = first(name);
+  if (!wanted) return null;
+  const hits = employees.filter((employee) => first(employee.name) === wanted);
+  return hits.length === 1 ? hits[0].id : null;
 }
 
 /** pending | overdue | done (on time) | late (done after the ETA) | cancelled */
@@ -25,8 +44,8 @@ export function itemStatus(item, step, now) {
   return now.getTime() > due ? 'overdue' : 'pending';
 }
 
-/** One feed row from the ERP as an fms_items row, or null when it is malformed. */
-export function feedRowToItem(row, process, syncedAt) {
+/** One feed row from the ERP as an fms_items row, or null when it is malformed. `doerId`: the row's doer, resolved. */
+export function feedRowToItem(row, process, syncedAt, doerId = null) {
   const valid = row && typeof row.key === 'string' && stepCodes.has(row.step) && typeof row.order_id === 'string'
     && row.order_no && !Number.isNaN(Date.parse(row.started_at));
   if (!valid) return null;
@@ -39,6 +58,8 @@ export function feedRowToItem(row, process, syncedAt) {
     customer: row.customer ? String(row.customer) : null,
     ref: row.ref ? String(row.ref) : null,
     started_at: row.started_at,
+    due_at: row.due_at && !Number.isNaN(Date.parse(row.due_at)) ? row.due_at : null,
+    doer_id: doerId,
     done_at: row.done_at && !Number.isNaN(Date.parse(row.done_at)) ? row.done_at : null,
     cancelled: row.cancelled === true,
     synced_at: syncedAt,
@@ -74,7 +95,7 @@ export function planFmsAlerts(items, steps, now) {
     const step = steps.get(item.step);
     if (!step) continue;
     const due = dueAt(item, step);
-    const base = { key: item.key, step: item.step, stepName: step.name, doerId: step.doer_id, doerName: step.doerName || null, orderNo: item.order_no, customer: item.customer, ref: item.ref, due };
+    const base = { key: item.key, step: item.step, stepName: step.name, doerId: doerOf(item, step), doerName: item.doer_id ? null : step.doerName || null, orderNo: item.order_no, customer: item.customer, ref: item.ref, due };
     const sinceStart = at - Date.parse(item.started_at);
     const late = at - Date.parse(due);
     if (sinceStart >= 0 && sinceStart <= assignedLookbackMs) alerts.push({ ...base, stage: 'assigned', anchor: item.started_at });

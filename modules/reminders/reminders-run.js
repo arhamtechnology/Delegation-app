@@ -30,7 +30,7 @@ async function fmsReminders(admin, now) {
   for (const flow of flows) {
     const [steps, open] = await Promise.all([
       admin.from('fms_steps').select('code,name,eta_minutes,doer_id').eq('process', flow.code),
-      admin.from('fms_items').select('key,step,order_no,customer,started_at').eq('process', flow.code).is('done_at', null).eq('cancelled', false).limit(2000),
+      admin.from('fms_items').select('key,step,order_no,customer,started_at,due_at,doer_id').eq('process', flow.code).is('done_at', null).eq('cancelled', false).limit(2000),
     ]);
     if (steps.error) throw steps.error;
     if (open.error) throw open.error;

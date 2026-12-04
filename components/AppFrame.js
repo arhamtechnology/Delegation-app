@@ -23,6 +23,7 @@ const managerNavItems = [
   { href: '/checklist', label: 'Checklist', icon: 'checkSquare', section: 'Workspace' },
   { href: '/fms/order', label: 'Order FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/tollfree', label: 'Toll-Free FMS', icon: 'activity', section: 'FMS' },
+  { href: '/fms/leads', label: 'Leads FMS', icon: 'activity', section: 'FMS' },
   { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage', roles: ['super_admin', 'ea'] },
   { href: '/employees', label: 'Employees', icon: 'users', section: 'Manage' },
   { href: '/mis', label: 'MIS', icon: 'chart', section: 'Manage' },

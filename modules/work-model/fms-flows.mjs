@@ -16,9 +16,21 @@ export const fmsFlows = {
     itemLabel: 'Job card',
     refLabel: 'Technician',
   },
+  leads: {
+    process: 'lead_follow_up',
+    title: 'Leads FMS',
+    description: 'ERP lead follow-up calls by shop, due at the date and time the BDM picked. Each lead\'s BDM gets an app notification 5 minutes before the call is due.',
+    itemLabel: 'Shop',
+    refLabel: 'Salesperson',
+    // Each item has its own doer (the lead's BDM) and due time; no WhatsApp alerts.
+    perItem: true,
+    whatsapp: false,
+  },
 };
 
 const flowOf = (process) => Object.values(fmsFlows).find((flow) => flow.process === process);
+
+export const fmsFlowOf = flowOf;
 
 export function fmsFlowTitle(process) {
   return flowOf(process)?.title || 'FMS';

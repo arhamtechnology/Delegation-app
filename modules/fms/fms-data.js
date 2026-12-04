@@ -1,8 +1,8 @@
 import { canManageWork } from '../identity/roles.mjs';
 import { done, fail } from '../../lib/actor';
-import { dueAt, itemStatus } from './fms.mjs';
+import { doerOf, dueAt, itemStatus } from './fms.mjs';
 
-const itemSelect = 'key,process,step,order_no,customer,ref,started_at,done_at';
+const itemSelect = 'key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at';
 const recentMs = 7 * 24 * 60 * 60000;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,10 +17,11 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
   for (const result of [steps, open, recent, employees]) if (result.error) throw result.error;
   const stepRows = steps.data.map(({ doer, ...step }) => ({ ...step, doerName: doer?.name || null }));
   const byKey = new Map(stepRows.map((step) => [`${step.process}|${step.code}`, step]));
+  const names = new Map(employees.data.map((employee) => [employee.id, employee.name]));
   const items = [...open.data, ...recent.data].flatMap((item) => {
     const step = byKey.get(`${item.process}|${item.step}`);
     if (!step) return [];
-    return [{ ...item, stepName: step.name, seq: step.seq, doerName: step.doerName, due_at: dueAt(item, step), status: itemStatus(item, step, now) }];
+    return [{ ...item, stepName: step.name, seq: step.seq, doerName: names.get(doerOf(item, step)) || step.doerName, due_at: dueAt(item, step), status: itemStatus(item, step, now) }];
   });
   return { steps: stepRows, employees: employees.data, items, loadedAt: now.toISOString() };
 }

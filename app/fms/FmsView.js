@@ -108,10 +108,11 @@ export default function FmsView({ flow, initialData }) {
         { label: 'On time (7 days)', value: onTime === null ? '–' : `${onTime}%`, icon: 'clock' },
       ]} />
 
-      <Surface>
+      {/* Lead follow-ups bring their own doer (the lead's BDM) and due time from the ERP: nothing to set here. */}
+      {!flow.perItem && <Surface>
         <SurfaceHeader title="Steps and doers" description="Changes apply to open work at once. Doers see their steps on their dashboard. EAs get WhatsApp alerts for new work, 30 minutes before the ETA and when overdue; directors also hear 1 hour after the ETA." />
         {data.steps.map((row) => <StepRow key={`${row.process}|${row.code}|${row.doer_id}|${row.eta_minutes}`} step={row} employees={data.employees} onSaved={load} />)}
-      </Surface>
+      </Surface>}
 
       <Surface>
         <InlineError message={error} onRetry={load} />

@@ -3,7 +3,8 @@ import { getTransport } from '../whatsapp/transport';
 import { send } from '../whatsapp/alerts-run';
 import { directorRoles } from '../whatsapp/alerts.mjs';
 import { fmsFlowTitle } from '../work-model/fms-flows.mjs';
-import { buildFmsMessages, feedLookbackMs, feedRowToItem, fetchFmsFeed, planFmsAlerts } from './fms.mjs';
+import { fmsFlowOf } from '../work-model/fms-flows.mjs';
+import { buildFmsMessages, employeeForName, feedLookbackMs, feedRowToItem, fetchFmsFeed, planFmsAlerts } from './fms.mjs';
 
 const upsertChunk = 500;
 
@@ -20,7 +21,14 @@ export async function syncFmsFeed(admin, flow, now, fetchImpl = fetch) {
   const rows = await fetchFmsFeed({ from, since, process: flow.code }, fetchImpl);
   if (!rows) return { skipped: 'ERP_FMS_URL or ERP_FORWARD_SECRET is not set' };
   const syncedAt = now.toISOString();
-  const items = rows.map((row) => feedRowToItem(row, flow.code, syncedAt)).filter(Boolean);
+  // Rows naming a doer (lead follow-ups: the lead's BDM) are matched to an active employee.
+  let employees = [];
+  if (rows.some((row) => row?.doer)) {
+    const { data, error } = await admin.from('employees').select('id,name').eq('active', true);
+    if (error) throw error;
+    employees = data;
+  }
+  const items = rows.map((row) => feedRowToItem(row, flow.code, syncedAt, row?.doer ? employeeForName(row.doer, employees) : null)).filter(Boolean);
   for (let index = 0; index < items.length; index += upsertChunk) {
     const { error } = await admin.from('fms_items').upsert(items.slice(index, index + upsertChunk), { onConflict: 'key' });
     if (error) throw error;
@@ -61,9 +69,11 @@ async function loadChats(admin) {
 }
 
 export async function sendFmsAlerts(admin, transport, flow, now) {
+  // Lead follow-ups reach their BDM in the app (reminders), not EAs on WhatsApp.
+  if (fmsFlowOf(flow.code)?.whatsapp === false) return 0;
   const [steps, open] = await Promise.all([
     loadSteps(admin, flow.code),
-    admin.from('fms_items').select('key,step,order_no,customer,ref,started_at').eq('process', flow.code).is('done_at', null).eq('cancelled', false).limit(2000),
+    admin.from('fms_items').select('key,step,order_no,customer,ref,started_at,due_at,doer_id').eq('process', flow.code).is('done_at', null).eq('cancelled', false).limit(2000),
   ]);
   if (open.error) throw open.error;
   const alerts = await claim(admin, planFmsAlerts(open.data, steps, now));
