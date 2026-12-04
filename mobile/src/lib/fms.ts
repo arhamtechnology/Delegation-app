@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 // Mirrors the web's fmsFlowTitle (modules/work-model/fms-flows.mjs).
-const flowTitles: Record<string, string> = { sales_order: 'Order FMS', service_tollfree: 'Toll-Free FMS' };
+const flowTitles: Record<string, string> = { sales_order: 'Order FMS', service_tollfree: 'Toll-Free FMS', lead_follow_up: 'Leads FMS' };
 
 export interface FmsWorkItem {
   id: string;
@@ -14,25 +14,28 @@ export interface FmsWorkItem {
   completed_at: string | null;
 }
 
-// A doer's FMS steps (ERP sales orders), as on the web dashboard (modules/work/fms-work.js): open ones
-// from any day, plus those done today. Read only: the ERP closes them. Failures return none.
+// A doer's FMS steps (ERP sales orders, toll-free job cards, lead follow-ups), as on the web dashboard
+// (modules/work/fms-work.js): open ones from any day, plus those done today. A follow-up scheduled for a
+// later day waits for that day. Read only: the ERP closes them. Failures return none.
 export async function getFmsWorkItems(employeeId: string): Promise<FmsWorkItem[]> {
   // Workspace day is Asia/Kolkata (UTC+05:30, no DST).
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const startOfToday = new Date(`${today}T00:00:00+05:30`).toISOString();
   const [steps, items] = await Promise.all([
-    supabase.from('fms_steps').select('process,code,name,eta_minutes').eq('doer_id', employeeId),
-    supabase.from('fms_items').select('key,process,step,order_no,customer,started_at,done_at')
+    supabase.from('fms_steps').select('process,code,name,eta_minutes,doer_id'),
+    supabase.from('fms_items').select('key,process,step,order_no,customer,started_at,due_at,doer_id,done_at')
       .eq('cancelled', false).or(`done_at.is.null,done_at.gte.${startOfToday}`).order('started_at').limit(500),
   ]);
   if (steps.error || items.error) {
     console.warn('Failed to load FMS work:', steps.error ?? items.error);
     return [];
   }
-  const mine = new Map(steps.data.map((step) => [`${step.process}|${step.code}`, step]));
+  const byKey = new Map(steps.data.map((step) => [`${step.process}|${step.code}`, step]));
   return items.data.flatMap((item) => {
-    const step = mine.get(`${item.process}|${item.step}`);
-    if (!step) return [];
+    const step = byKey.get(`${item.process}|${item.step}`);
+    // An item's own doer (lead follow-ups: the BDM) wins over the step's.
+    if (!step || (item.doer_id || step.doer_id) !== employeeId) return [];
+    if (!item.done_at && item.due_at && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(item.due_at)) > today) return [];
     return [{
       id: item.key,
       kind: 'fms' as const,
@@ -40,7 +43,7 @@ export async function getFmsWorkItems(employeeId: string): Promise<FmsWorkItem[]
       category: flowTitles[item.process] ?? 'FMS',
       priority: 'normal' as const,
       status: item.done_at ? 'completed' as const : 'pending' as const,
-      eta: new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString(),
+      eta: item.due_at ? new Date(item.due_at).toISOString() : new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString(),
       completed_at: item.done_at,
     }];
   });

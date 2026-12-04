@@ -1,9 +1,9 @@
 import { localDateTimeToIso } from '../../lib/business-time';
 import { supabaseBrowser } from '../../lib/supabase-browser';
-import { fmsFlowTitle, fmsRefLabel } from '../work-model/fms-flows.mjs';
+import { fmsFlowTitle, fmsRefLabel, isScheduledLater } from '../work-model/fms-flows.mjs';
 
 // A doer's FMS steps (ERP sales orders, toll-free job cards, lead follow-ups) as dashboard work items: open ones from any day, plus those
-// done today. Read only: the ERP closes them. Any failure returns none, so tasks and checklists still load.
+// done today. A follow-up scheduled for a later day waits for that day. Read only: the ERP closes them. Any failure returns none, so tasks and checklists still load.
 export async function getFmsWorkItems({ employeeId, today, client, signal }) {
   const db = client || supabaseBrowser();
   const startOfToday = new Date(localDateTimeToIso(today, '00:00')).toISOString();
@@ -20,7 +20,7 @@ export async function getFmsWorkItems({ employeeId, today, client, signal }) {
   return itemResponse.data.flatMap((item) => {
     const step = byKey.get(`${item.process}|${item.step}`);
     // An item's own doer (lead follow-ups: the BDM) wins over the step's, as in modules/fms/fms.mjs doerOf.
-    if (!step || (item.doer_id || step.doer_id) !== employeeId) return [];
+    if (!step || (item.doer_id || step.doer_id) !== employeeId || isScheduledLater(item, today)) return [];
     const refLabel = fmsRefLabel(item.process, item.step);
     const eta = item.due_at ? new Date(item.due_at).toISOString() : new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString();
     return [{

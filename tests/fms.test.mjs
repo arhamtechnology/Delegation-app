@@ -111,3 +111,14 @@ test('fms 6: lead follow-ups carry their own due time and doer (the BDM, matched
   assert.deepEqual(planFmsReminders([row], leadSteps, minus(10), 'Leads FMS', 'Shop').filter((n) => n.kind !== 'fms_created'), []);
   assert.deepEqual(planFmsReminders([{ ...row, doer_id: null }], leadSteps, minus(4)), []);
 });
+
+test('a follow-up scheduled for a later day waits for that day', async () => {
+  const { isScheduledLater } = await import('../modules/work-model/fms-flows.mjs');
+  const today = '2026-12-04';
+  assert.equal(isScheduledLater({ due_at: '2026-12-08T04:30:00.000Z' }, today), true); // 8 Dec, 10:00 India
+  assert.equal(isScheduledLater({ due_at: '2026-12-04T19:00:00.000Z' }, today), true); // 7 PM UTC = 12:30 AM 5 Dec India
+  assert.equal(isScheduledLater({ due_at: '2026-12-04T12:00:00.000Z' }, today), false); // due today
+  assert.equal(isScheduledLater({ due_at: '2026-12-01T04:30:00.000Z' }, today), false); // overdue stays
+  assert.equal(isScheduledLater({ due_at: '2026-12-08T04:30:00.000Z', done_at: '2026-12-04T05:00:00.000Z' }, today), false); // done early today shows as done
+  assert.equal(isScheduledLater({ due_at: null, started_at: '2026-12-04T04:00:00.000Z' }, today), false); // order steps: due from start + ETA
+});

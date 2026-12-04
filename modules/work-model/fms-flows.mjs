@@ -1,3 +1,5 @@
+import { getWorkspaceDate } from '../../lib/business-time.js';
+
 // FMS flows, one per ERP cycle. Each shows as an item under FMS in the sidebar at /fms/<slug>.
 // Add a flow: a row in fms_processes with its steps, an ERP feed, then an entry here and in the sidebar.
 // itemLabel names what one row tracks; ref (an ERP value per step) is shown as "<refLabel> <ref>".
@@ -45,3 +47,10 @@ export function fmsRefLabel(process, step) {
   const flow = flowOf(process);
   return flow?.refLabels?.[step] ?? flow?.refLabel ?? null;
 }
+
+/**
+ * True for open work the ERP scheduled for a later day (a lead follow-up the BDM set for a future date):
+ * it belongs on that day's dashboard, not today's. Steps without their own due time are actionable now.
+ * @param {string} today workspace date, YYYY-MM-DD
+ */
+export const isScheduledLater = (item, today) => !item.done_at && Boolean(item.due_at) && getWorkspaceDate(new Date(item.due_at)) > today;
