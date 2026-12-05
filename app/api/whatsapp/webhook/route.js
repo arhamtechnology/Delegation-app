@@ -3,6 +3,8 @@ import { after } from 'next/server';
 import { createSupabaseAdminClient } from '../../../../lib/supabase-server';
 import { processIncomingMessage } from '../../../../modules/whatsapp/process';
 
+import { erpButtonText } from '../../../../modules/whatsapp/erp-reports.mjs';
+
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
@@ -21,7 +23,7 @@ function allowedChatIds() {
 }
 
 function extractText(messageData) {
-  const text = messageData?.textMessageData?.textMessage ?? messageData?.extendedTextMessageData?.text;
+  const text = erpButtonText(messageData) ?? messageData?.textMessageData?.textMessage ?? messageData?.extendedTextMessageData?.text;
   return typeof text === 'string' && text.trim() ? text.trim() : null;
 }
 
