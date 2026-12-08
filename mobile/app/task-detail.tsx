@@ -14,7 +14,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { supabase, Task } from '@/lib/supabase';
-import { proofMimeTypes, uploadTaskProof } from '@/lib/task-proof';
+import { proofMimeTypes, uploadProof } from '@/lib/task-proof';
 import { Input } from '@/components/ui/Input';
 import { notificationService } from '@/lib/notifications';
 import { Button } from '@/components/ui/Button';
@@ -88,7 +88,7 @@ export default function TaskDetailScreen() {
     setCompletionError('');
     try {
       if (proof) {
-        await uploadTaskProof(task.id, user.auth_user_id, proof);
+        await uploadProof('task', task.id, user.auth_user_id, proof);
         setProofAttached(true);
         setProof(null);
       }

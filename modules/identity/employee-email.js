@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
+import { erpLoginMessage, isErpLogin } from './erp-account';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -10,7 +11,7 @@ function isDuplicateAuthError(error) {
   return error?.code === 'email_exists' || /already registered|already exists|duplicate/i.test(error?.message || '');
 }
 
-async function findAuthUserByEmail(adminClient, email) {
+export async function findAuthUserByEmail(adminClient, email) {
   let page = 1;
   const perPage = 1000;
 
@@ -86,6 +87,8 @@ export async function updateEmployeeEmail(request) {
     if (!updatedEmployee) return errorResponse('Employee email update did not affect the requested employee.', 404);
     return Response.json({ success: true, auth_synced: false, email });
   }
+
+  if (await isErpLogin(adminClient, targetEmployee.auth_user_id)) return errorResponse(erpLoginMessage, 409);
 
   const { data: authMatch, error: authListError } = await findAuthUserByEmail(adminClient, email);
   if (authListError) return errorResponse('Unable to check login email availability.', 500);

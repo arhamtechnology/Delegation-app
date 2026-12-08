@@ -18,7 +18,14 @@ const proofTypes = {
 
 export const proofMimeTypes = [...new Set(Object.values(proofTypes))];
 
-export async function uploadTaskProof(taskId: string, authorId: string, asset: DocumentPickerAsset) {
+// Same storage folders and update tables as the web (modules/work/task-proofs.js); RLS checks both.
+const targets = {
+  task: { folder: (id: string) => id, table: 'task_updates', key: 'task_id' },
+  checklist: { folder: (id: string) => `checklist/${id}`, table: 'checklist_item_updates', key: 'checklist_item_id' },
+};
+
+export async function uploadProof(kind: keyof typeof targets, id: string, authorId: string, asset: DocumentPickerAsset) {
+  const target = targets[kind];
   const extension = asset.name.split('.').pop()?.toLowerCase();
   if (!extension || !Object.prototype.hasOwnProperty.call(proofTypes, extension)) {
     throw new Error('Choose a PNG, JPEG, WebP, PDF, Word, Excel, or RTF file.');
@@ -34,12 +41,12 @@ export async function uploadTaskProof(taskId: string, authorId: string, asset: D
   const body = asset.file
     ? await asset.file.arrayBuffer()
     : decode(await readAsStringAsync(asset.uri, { encoding: EncodingType.Base64 }));
-  const path = `${taskId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+  const path = `${target.folder(id)}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
   const { error: uploadError } = await supabase.storage.from('task-proofs').upload(path, body, { contentType });
   if (uploadError) throw new Error(uploadError.message);
 
-  const { error } = await supabase.from('task_updates').insert({
-    task_id: taskId,
+  const { error } = await supabase.from(target.table).insert({
+    [target.key]: id,
     author_user_id: authorId,
     update_type: 'proof',
     remark: 'Proof added',
