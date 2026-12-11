@@ -28,18 +28,64 @@ export function isErpReportRequest(text) {
   return subject.test(t) && (reportWord.test(t) || /^(check ?-?ins?|attendance)( (today|yesterday|kal))?$/.test(t));
 }
 
+// Only consult the previous reply for standalone variant, quantity or pagination answers.
+export async function routesToErp(text, lastOutgoing) {
+  if (isErpReportRequest(text)) return true;
+  const value = String(text).trim().toLowerCase().replace(/[?!.]+$/, '').trim();
+  if (!value || value.length > 160 || taskWord.test(value)) return false;
+  const previous = await lastOutgoing();
+  return previous?.sender === 'bot-erp' && Date.now() - Date.parse(previous.created_at) < 86400000;
+}
+
+export function needsVariantMatch(text) {
+  return !isErpReportRequest(text) && !/^(?:(?:what about|how about|and|for)\s+)?(?:next(?: 8)?|[0-9][0-9,]*(?:\s*(?:pcs|pieces|units))?)[?!.]*$/i.test(text.trim());
+}
+
 /** @returns {Promise<string[]>} message texts to send back */
-export async function fetchErpReport({ chatId, text }, fetchImpl = fetch) {
+export async function fetchErpReport({ chatId, text, variantOnly = false, loopThread }, fetchImpl = fetch) {
   const { ERP_REPORTS_URL, ERP_FORWARD_SECRET } = process.env;
   if (!ERP_REPORTS_URL || !ERP_FORWARD_SECRET) return ['ERP reports are not configured.'];
   const response = await fetchImpl(ERP_REPORTS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-wa-forward': ERP_FORWARD_SECRET },
-    body: JSON.stringify({ chatId, text }),
+    body: JSON.stringify({ ...(loopThread ? { loopRecipient: chatId, loopThread } : { chatId }), text, ...(variantOnly ? { variantOnly } : {}) }),
     signal: AbortSignal.timeout(25000),
   });
   if (!response.ok) throw new Error(`ERP reports failed with status ${response.status}.`);
   const body = await response.json();
+  if (variantOnly && body.handled === false) return null;
   if (body.menuSent === true) return [];
   return Array.isArray(body.messages) && body.messages.length ? body.messages.map(String) : ['No report returned.'];
+}
+
+/**
+ * Emergency lockout lives in the ERP's erp-lockout function, which checks the sender itself.
+ * @returns {Promise<string[] | null>} reply texts, or null when the ERP did not handle the text or could not be reached
+ */
+export async function fetchErpLockout({ chatId, text, loopThread }, fetchImpl = fetch) {
+  const { ERP_LOCKOUT_URL, ERP_FORWARD_SECRET } = process.env;
+  if (!ERP_LOCKOUT_URL || !ERP_FORWARD_SECRET) return null;
+  try {
+    const response = await fetchImpl(ERP_LOCKOUT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-wa-forward': ERP_FORWARD_SECRET },
+      body: JSON.stringify({ ...(loopThread ? { loopRecipient: chatId, loopThread } : { chatId }), text }),
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!response.ok) return null;
+    const body = await response.json();
+    return body.handled === true && Array.isArray(body.messages) && body.messages.length ? body.messages.map(String) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Production report pages WhatsApp has confirmed, oldest first, from wa_report_log rows.
+ * A page at next_message may be mid-send, so only pages before it count. `at` is when the day's run began.
+ * @param {{ period_start: string, sent_at: string, messages: string[] | null, next_message: number }[]} rows
+ */
+export function deliveredReportPages(rows) {
+  return [...rows].sort((a, b) => a.period_start.localeCompare(b.period_start)).flatMap(row =>
+    (row.messages ?? []).slice(0, row.next_message).map((body, page) => ({ id: `${row.period_start}:${page}`, period: row.period_start, at: new Date(row.sent_at).toISOString(), body })));
 }
