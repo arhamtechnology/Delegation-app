@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { erpButtonText, fetchErpReport, isErpReportRequest } from '../modules/whatsapp/erp-reports.mjs';
+import { deliveredReportPages, erpButtonText, fetchErpLockout, fetchErpReport, isErpReportRequest, routesToErp } from '../modules/whatsapp/erp-reports.mjs';
 
 test('erp reports 1: report requests are forwarded, task wording is not', () => {
   for (const text of ['check-in report', 'Checkin report yesterday', 'weekly sales report', 'sales report this month', 'monthly sales', 'attendance', 'reports', 'production plans', 'ERP TV-104', 'what can we make?', 'motor ka stock kitna hai?']) {
@@ -37,4 +37,59 @@ test('Green API button selections route only to predefined read-only ERP command
   const tap = { typeMessage: 'templateButtonsReplyMessage', templateButtonReplyMessage: { stanzaId: 'B', selectedIndex: 0, selectedId: 'erp:bom', selectedDisplayText: 'Bill of materials' } };
   assert.equal(erpButtonText(tap), 'bom');
   assert.equal(erpButtonText({ typeMessage: 'textMessage', textMessageData: { textMessage: 'erp:bom' } }), null);
+});
+
+test('erp lockout: only a handled ERP answer is relayed; anything else lets Delegation go on', async () => {
+  process.env.ERP_LOCKOUT_URL = 'https://erp.example/functions/v1/erp-lockout';
+  process.env.ERP_FORWARD_SECRET = 's3';
+  let seen;
+  const answer = (body, ok = true) => async (url, init) => { seen = { url, init }; return { ok, status: ok ? 200 : 500, json: async () => body }; };
+  assert.deepEqual(await fetchErpLockout({ chatId: '1@c.us', text: 'lockout' }, answer({ handled: true, messages: ['Reply YES'] })), ['Reply YES']);
+  assert.equal(seen.url, process.env.ERP_LOCKOUT_URL);
+  assert.equal(seen.init.headers['x-wa-forward'], 's3');
+  assert.equal(await fetchErpLockout({ chatId: '1@c.us', text: 'yes' }, answer({ handled: false, messages: [] })), null);
+  assert.equal(await fetchErpLockout({ chatId: '1@c.us', text: 'yes' }, answer({}, false)), null);
+  assert.equal(await fetchErpLockout({ chatId: '1@c.us', text: 'yes' }, async () => { throw new Error('down'); }), null);
+  delete process.env.ERP_LOCKOUT_URL;
+  assert.equal(await fetchErpLockout({ chatId: '1@c.us', text: 'yes' }, answer({ handled: true, messages: ['x'] })), null);
+});
+
+test('director production follow-ups stay with ERP only during a recent ERP exchange', async () => {
+  const recent = { sender: 'bot-erp', created_at: new Date().toISOString() };
+  for (const text of ['white','what about 500 pcs?']) {
+    assert.equal(await routesToErp(text, async () => recent), true);
+    for (const previous of [null, { ...recent, sender: 'bot' }, { ...recent, created_at: '2020-01-01' }]) {
+      assert.equal(await routesToErp(text, async () => previous), false);
+    }
+  }
+  assert.equal(await routesToErp('assign a task', async () => recent), false);
+});
+
+test('Loop forwards the ERP recipient separately from the thread for reports and lockout confirmations', async () => {
+  process.env.ERP_REPORTS_URL = 'https://erp.example/reports';
+  process.env.ERP_LOCKOUT_URL = 'https://erp.example/lockout';
+  process.env.ERP_FORWARD_SECRET = 'test';
+  for (const [forward, assistant, text] of [
+    [fetchErpReport, 'production-master', 'next'],
+    [fetchErpLockout, 'chief-of-staff', 'yes'],
+  ]) {
+    const loopThread = 'loop:00000000-0000-4000-8000-000000000001:' + assistant;
+    const fake = async (_, init) => {
+      assert.deepEqual(JSON.parse(init.body), { loopRecipient: '1@c.us', loopThread, text });
+      return Response.json({ handled: true, messages: ['reply'] });
+    };
+    assert.deepEqual(await forward({ chatId: '1@c.us', text, loopThread }, fake), ['reply']);
+  }
+});
+
+test('Loop mirrors only production report pages WhatsApp has confirmed', () => {
+  assert.deepEqual(deliveredReportPages([
+    { period_start: '2026-12-11', sent_at: '2026-12-11 04:30:06.720461+00', messages: ['a', 'b', 'c'], next_message: 2 },
+    { period_start: '2026-12-10', sent_at: '2026-12-10 04:30:05.926019+00', messages: ['x'], next_message: 1 },
+    { period_start: '2026-12-09', sent_at: '2026-12-09 04:30:07.265734+00', messages: null, next_message: 0 },
+  ]), [
+    { id: '2026-12-10:0', period: '2026-12-10', at: '2026-12-10T04:30:05.926Z', body: 'x' },
+    { id: '2026-12-11:0', period: '2026-12-11', at: '2026-12-11T04:30:06.720Z', body: 'a' },
+    { id: '2026-12-11:1', period: '2026-12-11', at: '2026-12-11T04:30:06.720Z', body: 'b' },
+  ]);
 });
