@@ -30,6 +30,8 @@ export function fromWorkListRow(row) {
     category: row.category,
     assignee_id: row.employee_id,
     eta: row.eta,
+    current_eta: row.current_eta,
+    eta_revised: row.eta_revised,
     status: row.source_status,
     completed_at: row.completed_at,
     created_at: row.created_at,
@@ -42,8 +44,8 @@ export async function getWorkItemsPage(input = {}) {
   const request = normalizeWorkListRequest(input);
   const startedAt = typeof performance === 'undefined' ? Date.now() : performance.now();
   let query = (input.client || supabaseBrowser())
-    .from('work_items')
-    .select(workListSelect, request.includeCount ? { count: 'exact' } : {})
+    .from(input.mis ? 'mis_work_items' : 'work_items')
+    .select(input.mis ? `${workListSelect},current_eta,eta_revised` : workListSelect, request.includeCount ? { count: 'exact' } : {})
     .order('sort_group', { ascending: true })
     .order('sort_key', { ascending: true })
     .order('kind', { ascending: true })

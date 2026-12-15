@@ -69,9 +69,10 @@ function formatShortDate(dateValue) {
 
 export function formatMisReport({ from, to, summary, rows }) {
   const range = from && to ? `${formatShortDate(from)} – ${formatShortDate(to)}` : 'all time';
-  const header = `📊 MIS ${range}\n${summary.completed}/${summary.total} done · ${summary.pending} pending · ${summary.overdue} overdue`;
+  const header = `📊 MIS ${range}\n${summary.completed}/${summary.total} done · ${summary.pending} pending · ${summary.overdue} overdue` +
+    (summary.revisedTasks ? `\nETA changed on ${summary.revisedTasks} ${summary.revisedTasks === 1 ? "task" : "tasks"}. Scores use original ETAs.` : '');
   const sorted = [...rows].sort((left, right) => right.overdue_work - left.overdue_work || right.total_work - left.total_work);
-  const lines = sorted.map((row) => `• ${row.employee_name}: ${row.completed_work}/${row.total_work} done (${row.on_time_work} on time) · ${row.overdue_work} overdue · ${row.pending_work} pending`);
+  const lines = sorted.map((row) => `• ${row.employee_name}: ${row.completed_work}/${row.total_work} done (${row.on_time_work} on time) · ${row.overdue_work} overdue · ${row.pending_work} pending${row.revised_tasks ? ` · ETA changed on ${row.revised_tasks}` : ''}`);
   return [header, formatList(lines)].join('\n\n');
 }
 

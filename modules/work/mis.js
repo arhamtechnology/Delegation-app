@@ -7,7 +7,7 @@ export async function loadMisData({ employee, client, filters = {}, signal, incl
   const manager = canManageWork(employee.role);
   const [assigneeResponse, reportResponse, startedOn] = await Promise.all([
     manager ? getTaskAssignees({ client }) : Promise.resolve({ data: [employee], error: null }),
-    getWorkReport({ ...filters, signal, client }),
+    getWorkReport({ ...filters, mis: true, signal, client }),
     includeStartDates ? getWorkStartDates({ client, signal }) : null,
   ]);
   const error = assigneeResponse.error || reportResponse.error;

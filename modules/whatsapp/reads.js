@@ -251,7 +251,7 @@ export async function getMisReport(admin, assignees, { period = 'this_month', fr
   const resolved = await resolveEmployee(assignee, assignees);
   if (resolved.error) return resolved.error;
   const range = from && to ? { from, to } : misRange(period);
-  const { data, error } = await getWorkReport({ ...range, employeeId: resolved.employee?.id, client: admin });
+  const { data, error } = await getWorkReport({ ...range, mis: true, employeeId: resolved.employee?.id, client: admin });
   if (error) throw error;
   return formatMisReport({ ...range, summary: data.summary, rows: data.employees });
 }

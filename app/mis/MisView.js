@@ -153,7 +153,7 @@ export default function MisView({ initialData }) {
     setPersonReport(null);
     if (employeeFilter === 'all') return undefined;
     const controller = new AbortController();
-    getWorkReport({ employeeId: employeeFilter, workType, from, to, signal: controller.signal }).then((response) => {
+    getWorkReport({ mis: true, employeeId: employeeFilter, workType, from, to, signal: controller.signal }).then((response) => {
       if (!controller.signal.aborted) setPersonReport(response.data || { summary: null, daily: [] });
     });
     return () => controller.abort();
@@ -174,6 +174,7 @@ export default function MisView({ initialData }) {
       setDetailLoading(true);
       setDetailError('');
       const response = await getWorkItemsPage({
+        mis: true,
         page: detailPage,
         pageSize: WORK_PAGE_SIZE,
         employeeId: employeeFilter,
@@ -216,15 +217,15 @@ export default function MisView({ initialData }) {
 
   function exportCsv() {
     const header = person
-      ? ['Type', 'Employee', 'Task', 'Priority', 'Status', 'Due Date', 'Due Time', 'Completed Date', 'Completed Time']
-      : ['Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)'];
+      ? ['Type', 'Employee', 'Task', 'Priority', 'Status', 'MIS Due Date', 'MIS Due Time', 'ETA Changed', 'Revised Date', 'Revised Time', 'Completed Date', 'Completed Time']
+      : ['Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)', 'Tasks with ETA changes'];
     const values = person
       ? detailWorkItems.map((workItem) => {
         const [dueDate, dueTime] = csvDateAndTime(workItem.kind === 'checklist' ? workItem.due_at : workItem.eta);
         const [completedDate, completedTime] = csvDateAndTime(workItem.completed_at);
-        return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem), dueDate || workItem.due_date || '', dueTime, completedDate, completedTime];
+        return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem), dueDate || workItem.due_date || '', dueTime, workItem.eta_revised ? 'Yes' : 'No', ...csvDateAndTime(workItem.eta_revised ? workItem.current_eta : null), completedDate, completedTime];
       })
-      : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work]);
+      : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work, row.revised_tasks || 0]);
     const csv = [[`MIS report: ${periodLabel}`], header, ...values].map((line) => line.map(escapeCsv).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
@@ -264,6 +265,9 @@ export default function MisView({ initialData }) {
       <InlineError message={error} onRetry={load} />
     </Surface>
 
+    {shownCounts?.revisedTasks > 0 && !loading && <p className="rounded-lg border border-amber-300/60 bg-amber-500/10 px-4 py-2 text-sm">
+      <strong>ETA changed on {shownCounts.revisedTasks} {shownCounts.revisedTasks === 1 ? 'task' : 'tasks'}.</strong> MIS uses the original ETA for the reporting period and on-time score.
+    </p>}
     <StatStrip items={[
       { label: 'Work not done', value: shownCounts ? percent(score.notDonePercent) : null, status: 'overdue', tone: score.notDonePercent ? 'danger' : undefined, hint: `${score.notDone} of ${score.planned} planned` },
       { label: 'Not done on time', value: shownCounts ? percent(score.notOnTimePercent) : null, icon: 'clock', tone: score.notOnTimePercent ? 'danger' : undefined, hint: `${score.notOnTime} of ${score.planned} late or not done` },
@@ -284,7 +288,9 @@ export default function MisView({ initialData }) {
           const selected = employeeFilter === row.employee_id;
           return <li key={row.employee_id}>
             <button type="button" aria-pressed={selected} onClick={() => setEmployeeFilter(selected ? 'all' : row.employee_id)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-left text-[14.5px] transition-colors hover:bg-muted/50 sm:grid-cols-[minmax(0,1fr)_72px_72px_130px_130px] sm:px-4', selected && 'bg-brand-soft/60 hover:bg-brand-soft')}>
-              <span className={cn('truncate font-medium', selected ? 'text-brand-dark' : 'text-foreground')}>{row.employee_name}</span>
+              <span className={cn('truncate font-medium', selected ? 'text-brand-dark' : 'text-foreground')}>{row.employee_name}
+                {row.revised_tasks > 0 && <span className="block text-xs font-medium text-amber-700 dark:text-amber-400">ETA changed on {row.revised_tasks} {row.revised_tasks === 1 ? 'task' : 'tasks'}</span>}
+              </span>
               <span className="text-right text-muted-foreground tabular-nums"><span className="sm:hidden">Planned </span>{row.score.planned}</span>
               <span className={cn('hidden text-right tabular-nums sm:block', row.score.notDone ? 'font-medium text-destructive' : 'text-muted-foreground')}>{row.score.notDone}</span>
               <span className="max-sm:flex max-sm:items-center max-sm:gap-1.5"><span className="text-[13px] whitespace-nowrap text-muted-foreground sm:hidden">Not done</span><Meter value={row.score.notDonePercent} color={NOT_DONE} /></span>
@@ -297,7 +303,13 @@ export default function MisView({ initialData }) {
 
     {person && <Surface className="report-detail-panel">
       <SurfaceHeader title={`${selectedName}'s work`} description={periodLabel} actions={<Button variant="ghost" size="sm" className="h-8" onClick={() => setEmployeeFilter('all')}><Icon name="close" size={14} />Clear person</Button>} />
-      {detailLoading ? <ListSkeleton rows={4} /> : detailError ? <InlineError message={detailError} /> : detailWorkItems.length ? <><WorkColumnsHeader showPerson={false} extraLabel="Completed" /><ul className="divide-y divide-border/70">{detailWorkItems.map((workItem) => <WorkItemRow key={`${workItem.kind}-${workItem.id}`} workItem={workItem} showAssignee={false} extra={workItem.completed_at ? formatDateTime(workItem.completed_at) : ''} />)}</ul></> : <ListEmpty icon="clipboard" title="No work in this period" description="Pick another period to see this person's work." />}
+      {detailLoading ? <ListSkeleton rows={4} /> : detailError ? <InlineError message={detailError} /> : detailWorkItems.length ? <><WorkColumnsHeader showPerson={false} extraLabel="Completed" /><ul className="divide-y divide-border/70">{detailWorkItems.map((workItem) => <WorkItemRow key={`${workItem.kind}-${workItem.id}`} workItem={workItem} showAssignee={false}
+        annotation={workItem.eta_revised && <span className="mt-1 block text-[13px] text-muted-foreground">
+          <strong className="mr-2 text-amber-700 dark:text-amber-400">ETA changed</strong>
+          <span className="inline-block">Original · {formatDateTime(workItem.eta)}</span>{' → '}
+          <span className="inline-block">Current · {formatDateTime(workItem.current_eta)}</span>
+        </span>}
+        extra={workItem.completed_at ? formatDateTime(workItem.completed_at) : ''} />)}</ul></> : <ListEmpty icon="clipboard" title="No work in this period" description="Pick another period to see this person's work." />}
       {detailPageCount > 1 && <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-[14px] text-muted-foreground"><span className="tabular-nums">Page {detailPage + 1} of {detailPageCount}</span><div className="flex gap-1.5"><Button variant="outline" size="sm" className="h-8" onClick={() => setDetailPage((value) => Math.max(0, value - 1))} disabled={detailPage === 0}>Previous</Button><Button variant="outline" size="sm" className="h-8" onClick={() => setDetailPage((value) => Math.min(detailPageCount - 1, value + 1))} disabled={detailPage + 1 >= detailPageCount}>Next</Button></div></div>}
     </Surface>}
   </AppShell>;

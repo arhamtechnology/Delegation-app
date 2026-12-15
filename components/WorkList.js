@@ -41,7 +41,7 @@ export function groupWorkItems(workItems) {
 
 export { WorkColumnsHeader };
 
-export function WorkItemRow({ workItem, showAssignee = true, canComplete, completing, onComplete, trailing, extra }) {
+export function WorkItemRow({ workItem, showAssignee = true, canComplete, completing, onComplete, trailing, extra, annotation }) {
   const status = getWorkItemStatus(workItem);
   const checklist = workItem.kind === 'checklist';
   const completable = canComplete && status !== 'completed';
@@ -54,6 +54,7 @@ export function WorkItemRow({ workItem, showAssignee = true, canComplete, comple
     priority={workItem.priority}
     title={workItem.title}
     subtitle={showAssignee ? (assignedBy ? `${assignedBy} → ${assignee}` : assignee) : undefined}
+    annotation={annotation}
     note={!showAssignee && assignedBy ? `From ${assignedBy}` : undefined}
     onStatusClick={completable ? () => onComplete(workItem) : undefined}
     statusBusy={completing === workItem.id}
