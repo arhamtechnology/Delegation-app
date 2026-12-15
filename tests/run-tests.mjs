@@ -25,3 +25,4 @@ import './user-reminders.test.mjs';
 import './mis-period.test.mjs';
 import './erp-account.test.mjs';
 import './legacy-session.test.mjs';
+import './task-eta.test.mjs';

@@ -4,6 +4,7 @@ import { canManageWork } from '../../modules/identity/roles.mjs';
 import { canCompleteChecklist } from '../../modules/checklists/checklist-permissions.mjs';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import TaskEtaDialog from '../../components/TaskEtaDialog';
 import AppShell from '../../components/AppShell';
 import { Icon } from '../../components/Icons';
 import { Modal } from '../../components/UI';
@@ -64,6 +65,7 @@ export default function TasksView({ initialData }) {
   const [justCompleted, setJustCompleted] = useState(null);
   const [proofTarget, setProofTarget] = useState(null);
   const [requiredProof, setRequiredProof] = useState(null);
+  const [etaTask, setEtaTask] = useState(null);
   const [deletingTaskId, setDeletingTaskId] = useState(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -275,6 +277,7 @@ export default function TasksView({ initialData }) {
   const rowMenu = (workItem) => canCreate && workItem.kind !== 'checklist' ? <DropdownMenu>
     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="size-8 text-muted-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Actions for ${workItem.title}`}><Icon name="more" size={16} /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-40">
+      <DropdownMenuItem disabled={deletingTaskId === workItem.id} onSelect={() => setEtaTask(workItem)}><Icon name="clock" size={15} />Edit ETA</DropdownMenuItem>
       <DropdownMenuItem variant="destructive" disabled={deletingTaskId === workItem.id} onSelect={() => deleteTask(workItem)}><Icon name="close" size={15} />Delete task</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu> : null;
@@ -316,6 +319,11 @@ export default function TasksView({ initialData }) {
         </>}
     </Surface>
     {personal && workType !== 'task' && <AssignedChecklists refreshKey={assignedRefresh} />}
+    {canCreate && etaTask && <TaskEtaDialog task={etaTask} onClose={() => setEtaTask(null)} onSaved={() => {
+      setEtaTask(null);
+      setMessage('Task ETA updated.');
+      load();
+    }} />}
     {taskData && <Modal open={modalOpen} title={personal ? 'Add my task' : 'Create a task'} description={personal ? 'Plan your own work for the day. It shows up in your list and on your dashboard.' : 'Give one person a clear next step with enough context to finish well.'} onClose={() => setModalOpen(false)} wide><form className="modal-form" onSubmit={submit}><div className="form-grid form-grid-two"><div className="field field-wide"><label htmlFor="task-title">Task title<span>*</span></label><input id="task-title" className="input" required placeholder="e.g. Prepare weekly sales summary" value={form.title} onChange={(event) => updateForm('title', event.target.value)} /></div>{!personal && <div className="field"><label htmlFor="task-assignee">Assign to<span>*</span></label><select id="task-assignee" className="input" required value={form.assignee_id} onChange={(event) => updateForm('assignee_id', event.target.value)}><option value="">Choose a person</option>{(taskData?.role && employees.filter((employee) => employee.role !== 'super_admin' && employee.role !== 'assigner' && employee.role !== 'ea')).map((employee) => <option value={employee.id} key={employee.id}>{employee.name}</option>)}</select></div>}<div className="field"><label htmlFor="task-priority">Priority</label><select id="task-priority" className="input" value={form.priority} onChange={(event) => updateForm('priority', event.target.value)}><option value="normal">Normal</option><option value="high">High</option><option value="critical">Critical</option></select></div><div className="field"><label htmlFor="task-due">Due date<span>*</span></label><input id="task-due" className="input" type="date" required value={form.eta} onChange={(event) => updateForm('eta', event.target.value)} /></div><div className="field"><label htmlFor="task-due-time">Due time<span>*</span></label><input id="task-due-time" className="input" type="time" required value={form.due_time} onChange={(event) => updateForm('due_time', event.target.value)} /></div><div className="field"><label htmlFor="task-start">Start date</label><input id="task-start" className="input" type="date" value={form.start_date} onChange={(event) => updateForm('start_date', event.target.value)} /></div><div className="field field-wide"><label htmlFor="task-description">Description</label><textarea id="task-description" className="input" rows="4" placeholder="What does done look like?" value={form.description} onChange={(event) => updateForm('description', event.target.value)} /></div>{!personal && <><div className="field field-wide"><label htmlFor="task-instructions">Instructions or handoff notes</label><textarea id="task-instructions" className="input" rows="3" placeholder="Add links, context, or specific expectations." value={form.instructions} onChange={(event) => updateForm('instructions', event.target.value)} /></div><fieldset className="field field-wide"><legend className="mb-1.5 text-[14px] font-medium">Completion proof<span className="text-destructive">*</span></legend><div className="grid gap-2 sm:grid-cols-2">{[[true, 'Mandatory', 'A screenshot must be added before the task can be completed.'], [false, 'Optional', 'The assignee can add a screenshot, or complete without one.']].map(([value, label, hint]) => <label key={label} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 hover:border-brand/50', form.proof_required === value && 'border-brand bg-brand/5 ring-2 ring-brand/15')}><input type="radio" name="task-proof" className="mt-1" checked={form.proof_required === value} onChange={() => updateForm('proof_required', value)} /><span><strong className="block text-[14px]">{label}</strong><small className="text-[13px] text-muted-foreground">{hint}</small></span></label>)}</div></fieldset></>}</div>{error && <div className="form-error"><Icon name="warning" size={16} />{error}</div>}<div className="modal-actions"><button className="button button-ghost" type="button" onClick={() => setModalOpen(false)}>Cancel</button><button className="button button-primary" type="submit" disabled={saving}>{saving ? <><Spinner />Creating...</> : 'Create task'}{!saving && <Icon name="arrowUpRight" size={16} />}</button></div></form></Modal>}
     <ProofDialog target={proofTarget} mode="attach" onClose={() => setProofTarget(null)} onDone={proofAdded} />
     <ProofDialog target={requiredProof} mode="complete" required onClose={() => setRequiredProof(null)} onDone={() => { setMessage(`Proof uploaded and ${requiredProof?.kind === 'checklist' ? 'checklist item' : 'task'} completed.`); setRequiredProof(null); setAssignedRefresh((value) => value + 1); load({ background: true }); }} />
