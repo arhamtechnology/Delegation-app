@@ -2,7 +2,7 @@ import { formatChecklistDueAt } from '../checklists/checklist-time';
 import { getWorkspaceDate, getDateTimeParts } from '../../lib/business-time';
 import { normalizeTemplateRecord } from '../checklists/checklist-template-record.mjs';
 import { defaultDueTime, dueToIso, taskSelect } from './common';
-import { formatClock, resolveAssigneeName } from './format.mjs';
+import { assigneeLabel, formatClock, resolveAssigneeName } from './format.mjs';
 import { canPropose, deleteTaskLabel, deleteTemplateLabel } from './permissions.mjs';
 
 // Proposal builders. Each one validates against live data and pushes a proposal (or returns a short
@@ -58,7 +58,7 @@ export async function proposeTaskCreate(ctx, input) {
   const priority = input.priority || 'normal';
   return propose(ctx, {
     kind: 'task_create',
-    label: `Create "${input.title}" for ${employee.name}, due ${formatChecklistDueAt(eta)}, ${priority} priority, proof ${input.proof_required === true ? 'mandatory' : 'optional'}`,
+    label: `Create "${input.title}" for ${assigneeLabel(employee)}, due ${formatChecklistDueAt(eta)}, ${priority} priority, proof ${input.proof_required === true ? 'mandatory' : 'optional'}`,
     record: {
       title: input.title,
       description: input.description?.trim() || null,

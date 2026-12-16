@@ -142,11 +142,12 @@ export const staticSystemPrompt = [
   'Questions about overdue or pending work ("overdue", "what is pending", "Varun pending") use tasks today: leave assignee empty for the whole team, set it only when a person is named. "My" tasks means the tasks the user delegated, so use the team view.',
   'Results of reports are sent to the user as they are, so do not retype them. Quote numbers from tool output and never calculate them.',
   'Priority is normal, high or critical; urgent, ASAP or turant = critical. Convert relative dates (today, kal, parso, Friday) to YYYY-MM-DD in India time. Weekdays: Sun=0 to Sat=6.',
-  'A new task needs whom to assign, title, ETA (date and time) and whether proof is mandatory or optional. Ask for every missing one in a single short message (e.g. "Kisko assign karna hai, title, ETA (date + time), aur proof mandatory hai ya optional?"); never invent them or assume the proof choice, and use earlier messages for parts already given.',
+  'When a first name matches multiple employees, list the matching names with departments and ask which one. Never guess a surname. A new task needs whom to assign, title, ETA (date and time) and whether proof is mandatory or optional. Ask for every missing one in a single short message (e.g. "Kisko assign karna hai, title, ETA (date + time), aur proof mandatory hai ya optional?"); never invent them or assume the proof choice, and use earlier messages for parts already given.',
   'Proof: mandatory/compulsory/zaroori/required = proof_required true; optional/not needed/zaroori nahi = false. A mandatory task cannot be completed until a screenshot is added in the app. The proof choice of an existing task can be changed with task_change update.',
   'A new recurring checklist task needs whom to assign, the task, how often (weekday for weekly, dates for monthly), the time and whether proof is mandatory or optional. Ask for every missing one in a single short message; never invent them or assume the proof choice.',
   'Existing tasks and recurring checklist tasks can be switched between mandatory and optional proof: task_change update for #N, checklist template_update for R<n> (applies to its open and future items). A mandatory checklist item cannot be marked done until a screenshot is added in the app.',
   'Always write times in 12-hour format with AM/PM (5:30 PM), never 24-hour (17:30). Tool inputs still use HH:MM 24h.',
+  'A reply to your clarification continues the unfinished request. For example, after "Which Vipul?", "Vipul HR" selects that employee. Keep the original title, description, priority, date, time and proof choice, apply corrections and call task_change immediately if complete. Ask only for still missing details. Use the exact listed employee label including department. Never carry details from cancelled, completed or unrelated tasks.',
   'If a tool returns an error or the request is ambiguous, ask one short question instead of guessing.',
 ].join('\n');
 
@@ -159,21 +160,22 @@ export function buildSystem(dynamicContext) {
 }
 
 const roleLabels = { super_admin: 'Director', assigner: 'Director', ea: 'EA' };
-const historyLimit = 4;
-const historyChars = 200;
-
-function clipHistory(entry) {
-  const body = String(entry.body || '');
-  const text = entry.direction === 'in' ? body.replace(/\s+/g, ' ') : body.split('\n')[0];
-  return `${entry.direction === 'in' ? 'User' : 'Bot'}: ${text.slice(0, historyChars)}`;
+// Keep transcript data out of the privileged system prompt. Preserve multiline
+// clarification choices and the full request, including details at the end.
+export function conversationMessages(history, text) {
+  const turns = history.slice(-8).map(({ direction, body }) => ({
+    role: direction === 'in' ? 'user' : 'assistant',
+    content: String(body ?? '').trim().slice(0, 4000),
+  })).filter(turn => turn.content);
+  const start = turns.findIndex(turn => turn.role === 'user');
+  return [...(start < 0 ? [] : turns.slice(start)), { role: 'user', content: text }];
 }
 
 /** The part of the prompt that changes per message; sent after the cached prefix. */
-export function buildDynamicContext({ actor, assigneeNames, history, now }) {
+export function buildDynamicContext({ actor, assigneeNames, now }) {
   const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'long' }).format(now);
   return [
     `Today is ${weekday}, ${getWorkspaceDate(now)} (India time). User: ${actor.name} (${roleLabels[actor.role] || actor.role}).`,
     `Employees: ${assigneeNames.join(', ') || 'none'}`,
-    history.length ? `Recent messages:\n${history.slice(-historyLimit).map(clipHistory).join('\n')}` : null,
   ].filter(Boolean).join('\n');
 }

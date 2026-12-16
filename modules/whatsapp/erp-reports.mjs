@@ -23,6 +23,8 @@ export function isErpReportRequest(text) {
   const t = String(text || '').toLowerCase().replace(/[^a-z0-9\s#-]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 300 || taskWord.test(t)) return false;
   if (/\b[a-z]{2,6}-(pp|sf|rm)-\d+\b/.test(t) || /^erp\s/.test(t) || /\b(production|inventory|stock|raw materials?|bom|shortages?|what can we (make|manufacture)|kya bana sakte)\b/.test(t)) return true;
+  if (/\b(?:can (?:we|i) (?:make|assemble|produce|manufacture)|can (?:be )?(?:made|assembled|produced|manufactured)|can .+ be (?:made|assembled|produced|manufactured)|\d+\s*(?:pcs?|pieces|units)\b.*(?:possible|feasible|ban sakte))\b/.test(t)) return true;
+  if (!/^(?:what about|how about|and|for) /.test(t) && /^[a-z][a-z0-9 -]* \d+\s*(?:pcs?|pieces|units)$/.test(t)) return true;
   if (t.length > 60) return false;
   if (/^(erp )?reports?$/.test(t)) return true;
   return subject.test(t) && (reportWord.test(t) || /^(check ?-?ins?|attendance)( (today|yesterday|kal))?$/.test(t));
@@ -38,22 +40,26 @@ export async function routesToErp(text, lastOutgoing) {
 }
 
 export function needsVariantMatch(text) {
-  return !isErpReportRequest(text) && !/^(?:(?:what about|how about|and|for)\s+)?(?:next(?: 8)?|[0-9][0-9,]*(?:\s*(?:pcs|pieces|units))?)[?!.]*$/i.test(text.trim());
+  return !isErpReportRequest(text) && !/^(?:(?:what about|how about|and|for)\s+)?(?:next(?: 8)?|[0-9][0-9,]*(?:\s*(?:pcs?|pieces|units))?)[?!.]*$/i.test(text.trim());
 }
 
 /** @returns {Promise<string[]>} message texts to send back */
-export async function fetchErpReport({ chatId, text, variantOnly = false, loopThread }, fetchImpl = fetch) {
+export async function fetchErpReport({ chatId, text, variantOnly = false, loopThread, onDocument }, fetchImpl = fetch) {
   const { ERP_REPORTS_URL, ERP_FORWARD_SECRET } = process.env;
   if (!ERP_REPORTS_URL || !ERP_FORWARD_SECRET) return ['ERP reports are not configured.'];
   const response = await fetchImpl(ERP_REPORTS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-wa-forward': ERP_FORWARD_SECRET },
     body: JSON.stringify({ ...(loopThread ? { loopRecipient: chatId, loopThread } : { chatId }), text, ...(variantOnly ? { variantOnly } : {}) }),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(45000),
   });
   if (!response.ok) throw new Error(`ERP reports failed with status ${response.status}.`);
   const body = await response.json();
   if (variantOnly && body.handled === false) return null;
+  if (body.documentSent === true || (loopThread && body.document)) {
+    await onDocument?.(body.document ?? { caption: body.messages[0] });
+    return [];
+  }
   if (body.menuSent === true) return [];
   return Array.isArray(body.messages) && body.messages.length ? body.messages.map(String) : ['No report returned.'];
 }
@@ -87,5 +93,9 @@ export async function fetchErpLockout({ chatId, text, loopThread }, fetchImpl = 
  */
 export function deliveredReportPages(rows) {
   return [...rows].sort((a, b) => a.period_start.localeCompare(b.period_start)).flatMap(row =>
-    (row.messages ?? []).slice(0, row.next_message).map((body, page) => ({ id: `${row.period_start}:${page}`, period: row.period_start, at: new Date(row.sent_at).toISOString(), body })));
+    (row.messages ?? []).slice(0, row.next_message).map((body, page) => {
+      const document = body.startsWith('{"caption":') ? JSON.parse(body) : null;
+      return { id: `${row.period_start}:${page}`, period: row.period_start, at: new Date(row.sent_at).toISOString(),
+        ...(document ? { body: document.caption, pdf: document.pdf, fileName: document.fileName } : { body }) };
+    }));
 }

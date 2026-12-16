@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildDynamicContext, buildSystem, missingFields, staticSystemPrompt, toolDefinitions, toolSchemas } from '../modules/whatsapp/tools.mjs';
+import { conversationMessages, buildDynamicContext, buildSystem, missingFields, staticSystemPrompt, toolDefinitions, toolSchemas } from '../modules/whatsapp/tools.mjs';
 
 const now = new Date('2026-10-27T06:00:00.000Z');
 const actor = { name: 'Director', role: 'ea' };
@@ -27,14 +27,12 @@ test('wa prompt 3: tool definitions stay small (about 2,000 tokens)', () => {
   assert.ok(JSON.stringify(toolDefinitions).length < 9000, String(JSON.stringify(toolDefinitions).length));
 });
 
-test('wa prompt 4: history keeps the last 4 messages, cut short, bot replies reduced to their first line', () => {
-  const history = Array.from({ length: 6 }, (_, index) => ({ direction: index % 2 ? 'out' : 'in', body: `m${index} ${'x'.repeat(500)}\nsecond line` }));
-  const context = buildDynamicContext({ actor, assigneeNames: [], history, now });
-  const lines = context.split('\n').filter((line) => /^(User|Bot): m/.test(line));
-  assert.equal(lines.length, 4);
-  assert.ok(lines[0].startsWith('User: m2'));
-  assert.ok(lines.every((line) => line.length <= 215));
-  assert.ok(!context.includes('second line'));
+test('clarification preserves the full assignment and all choices as conversation turns', () => {
+  const request = 'Assign Vipul ' + 'details '.repeat(80) + 'tomorrow 5pm proof optional';
+  const question = 'Which Vipul?\nVipul (HR)\nVipul (Sales)';
+  assert.deepEqual(conversationMessages([{ direction: 'in', body: request }, { direction: 'out', body: question }], 'Vipul HR'), [
+    { role: 'user', content: request }, { role: 'assistant', content: question }, { role: 'user', content: 'Vipul HR' },
+  ]);
 });
 
 test('wa prompt 5: actions are an enum; "remove" is not an action but delete is', () => {

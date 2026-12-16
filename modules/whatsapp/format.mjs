@@ -11,14 +11,27 @@ export function formatList(lines, max = maxListRows) {
   return [...lines.slice(0, max), `+${lines.length - max} more`].join('\n');
 }
 
+export function assigneeLabel(employee) {
+  return employee.department?.name ? employee.name + ' (' + employee.department.name + ')' : employee.name;
+}
+
+function nameWords(value) {
+  return value.toLowerCase().replace(/human resources?/g, 'hr').split(/[^\p{L}\p{M}\d]+/u).filter(Boolean);
+}
+
 export function resolveAssigneeName(value, assignees) {
   const needle = value.trim().toLowerCase();
   const byId = assignees.filter((employee) => employee.id === value.trim());
   const exact = byId.length ? byId : assignees.filter((employee) => employee.name.toLowerCase() === needle);
-  const matches = exact.length ? exact : assignees.filter((employee) => employee.name.toLowerCase().includes(needle));
+  const words = nameWords(needle);
+  const qualified = assignees.filter(employee => {
+    const label = nameWords(assigneeLabel(employee));
+    return words.length > 1 && words.every(word => label.includes(word));
+  });
+  const matches = exact.length ? exact : qualified.length ? qualified : assignees.filter(employee => employee.name.toLowerCase().includes(needle));
   if (matches.length === 1) return { employee: matches[0] };
   if (!matches.length) return { error: `No assignable employee matches "${value}". Ask the user who they meant.` };
-  return { error: `"${value}" matches several employees: ${matches.slice(0, 5).map((employee) => employee.name).join(', ')}. Ask the user which one.` };
+  return { error: `"${value}" matches several employees: ${matches.slice(0, 5).map(assigneeLabel).join(', ')}. Ask the user which one.` };
 }
 
 // Same pending/overdue/completed derivation as the dashboard; raw status kept for open tasks.

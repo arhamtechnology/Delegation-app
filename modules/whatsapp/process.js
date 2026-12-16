@@ -16,6 +16,10 @@ const cancelPattern = /^(2|no|n|nahi|nahin|cancel)$/;
 async function reply(admin, transport, chatId, body, usage, sender = 'bot') {
   await transport.sendText(chatId, body);
   if (transport.transient) return;
+  await logReply(admin, chatId, body, usage, sender);
+}
+
+async function logReply(admin, chatId, body, usage, sender) {
   // Token columns stay null for replies that needed no model call.
   const { error } = await admin.from('wa_messages').insert({ chat_id: chatId, sender, direction: 'out', body, ...(usage || {}) });
   if (error) console.error('WhatsApp outgoing log failed.', { code: error.code, message: error.message });
@@ -156,7 +160,10 @@ export async function processIncomingMessage({ chatId, text, messageId, loop }) 
       if (error) throw error;
       return data;
     })) {
-      const messages = await fetchErpReport({ chatId, text, variantOnly: needsVariantMatch(text) });
+      const messages = await fetchErpReport({ chatId, text, variantOnly: needsVariantMatch(text),
+        // ERP already sent the document. Remember the caption for quantity/variant replies.
+        onDocument: ({ caption }) => logReply(admin, chatId, caption, undefined, caption.includes('Stock as of') ? 'bot-erp' : 'bot'),
+      });
       if (messages) {
         for (const message of messages) await reply(admin, transport, chatId, message, undefined, /\nStock as of /.test(message) ? 'bot-erp' : 'bot');
         return;

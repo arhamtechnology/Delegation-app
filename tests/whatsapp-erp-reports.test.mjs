@@ -93,3 +93,24 @@ test('Loop mirrors only production report pages WhatsApp has confirmed', () => {
     { id: '2026-12-11:1', period: '2026-12-11', at: '2026-12-11T04:30:06.720Z', body: 'b' },
   ]);
 });
+
+test('Harmony feasibility goes to production, assignments stay in Delegation', () => {
+  for (const text of ['Harmony 500 pc', 'Can we make Harmony 500 pc?', 'Harmony 500 pc can be made or not?', 'Can 500 pcs of Harmony be made?']) assert.ok(isErpReportRequest(text));
+  assert.equal(isErpReportRequest('Assign Vipul to check if Harmony 500 pc can be made'), false);
+});
+
+test('ERP sends WhatsApp PDF once and mirrors only confirmed documents in Loop', async () => {
+  const file = { caption: 'Daily production', fileName: 'production.pdf', pdf: 'JVBERi0=' };
+  const request = { chatId: 'private', text: 'production report' };
+  const sent = [];
+  const messages = await fetchErpReport({ ...request, onDocument: value => sent.push(value) },
+    async () => Response.json({ documentSent: true, messages: [file.caption] }));
+  assert.deepEqual(messages, []);
+  assert.deepEqual(sent, [{ caption: file.caption }]);
+  await fetchErpReport({ ...request, loopThread: 'thread', onDocument: value => sent.push(value) },
+    async () => Response.json({ document: file, messages: [file.caption] }));
+  assert.deepEqual(sent[1], file);
+  const row = { period_start: '2026-12-16', sent_at: '2026-12-16T06:00:00Z', messages: [JSON.stringify(file)] };
+  assert.equal(deliveredReportPages([{ ...row, next_message: 0 }]).length, 0);
+  assert.equal(deliveredReportPages([{ ...row, next_message: 1 }])[0].pdf, file.pdf);
+});

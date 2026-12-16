@@ -109,3 +109,10 @@ test('MIS identifies changed ETAs and explains which deadline counts', () => {
   assert.match(text, /Scores use original ETAs/);
   assert.match(text, /• A: .*ETA changed on 1/);
 });
+
+test('department distinguishes two Vipuls without guessing', () => {
+  const staff = ['Human Resources', 'Sales'].map(name => ({ name: 'Vipul Jain', department: { name } }));
+  assert.match(resolveAssigneeName('Vipul', staff).error, /Human Resources/);
+  assert.equal(resolveAssigneeName('Vipul HR', staff).employee, staff[0]);
+  assert.ok(resolveAssigneeName('Vipul HR', [...staff, staff[0]]).error);
+});

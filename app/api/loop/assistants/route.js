@@ -14,7 +14,7 @@ const digest = value => createHash('sha256').update(value).digest();
 const fail = status => Response.json({ ok: false }, { status });
 // The ERP authorizes report requests against the director's existing private WhatsApp recipient.
 const recipient = '919575011337@c.us';
-const reportDays = 2; // 16 pages a day: today and yesterday keep the chat readable.
+const reportDays = 2;
 
 function fromLoop(request) {
   const token = getBearerToken(request);
@@ -58,8 +58,9 @@ export async function POST(request) {
   });
   if (claim.error) return fail(claim.error.code === '23505' ? 409 : 503);
   if (assistant === 'production-master') {
-    const messages = await fetchErpReport({ chatId: recipient, text, loopThread: chatId });
-    return Response.json({ messages });
+    let document;
+    const messages = await fetchErpReport({ chatId: recipient, text, loopThread: chatId, onDocument: file => { document = file; } });
+    return Response.json(document ? { messages: [document.caption], pdf: document.pdf, fileName: document.fileName } : { messages });
   }
   const messages = [];
   await processIncomingMessage({ chatId, text, messageId, loop: {
