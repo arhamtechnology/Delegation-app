@@ -114,3 +114,10 @@ test('ERP sends WhatsApp PDF once and mirrors only confirmed documents in Loop',
   assert.equal(deliveredReportPages([{ ...row, next_message: 0 }]).length, 0);
   assert.equal(deliveredReportPages([{ ...row, next_message: 1 }])[0].pdf, file.pdf);
 });
+
+test('batch questions support sizes, numeric brands, quantity first and product codes', () => {
+  for (const text of ['9Greens Airy 500 pcs', '32" CLOUD TV 100 units', '500 pcs of ATPL-3400', 'SF-0004 40 pcs', 'How many coolers can we make?']) {
+    assert.equal(isErpReportRequest(text), true, text);
+  }
+  for (const text of ['500 pcs', 'for 500 pcs', 'Assign Vipul to assemble 500 pcs of ATPL-3400']) assert.equal(isErpReportRequest(text), false);
+});
