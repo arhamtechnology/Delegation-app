@@ -193,7 +193,8 @@ export async function processIncomingMessage({ chatId, text, messageId, loop }) 
       if (agent.directReply) return await replyWithOffers(admin, transport, chatId, actor, pending, agent.directReply, agent.proposals.length ? [] : agent.offers, usage);
       if (!agent.proposals.length) return await reply(admin, transport, chatId, agent.reply || 'Sorry, I could not understand that. Please rephrase.', usage);
       proposals.push(...agent.proposals);
-      agentReply = agent.reply;
+      // Use one authoritative confirmation when Claude also drafted one.
+      agentReply = /(?:reply\s*1|confirm|ready to create)/i.test(agent.reply) ? '' : agent.reply;
     }
 
     const { error } = await admin.from('wa_pending_actions').insert({
