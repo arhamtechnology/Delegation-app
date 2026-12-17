@@ -26,3 +26,4 @@ import './mis-period.test.mjs';
 import './erp-account.test.mjs';
 import './legacy-session.test.mjs';
 import './task-eta.test.mjs';
+import './eta-follow-ups.test.mjs';

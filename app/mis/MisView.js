@@ -16,6 +16,8 @@ import { formatPeriod, getMisScore, getPeriodRange, getTrendBuckets, misPeriods,
 import { getWorkReport } from '../../modules/work/work-report';
 import { getWorkItemsPage } from '../../modules/work/work-list-query';
 import { getWorkItemStatus } from '../../modules/work-model/work-items.mjs';
+import { attachEtaFollowUps, followUpReportLimit, loadEtaFollowUpReport } from '../../modules/work-model/eta-follow-ups.mjs';
+import { supabaseBrowser } from '../../lib/supabase-browser';
 import { getPageCount, WORK_PAGE_SIZE } from '../../modules/work-model/work-list.mjs';
 
 // Validated pair (dataviz validator, light surface): red = not done, amber = not done on time.
@@ -28,6 +30,9 @@ function formatDateTime(value, withTime = true) {
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat('en-IN', { timeZone: getChecklistTimeZone(), day: 'numeric', month: 'short', year: 'numeric', ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}) }).format(date);
 }
+
+const kindLabels = { task: 'Task', checklist: 'Checklist', fms: 'FMS' };
+const outcomeLabels = { waiting: 'Waiting', missed: 'Follow-up ETA missed', kept: 'Done by follow-up ETA', late: 'Done after follow-up ETA', closed: 'Closed, not done' };
 
 function escapeCsv(value) {
   return `"${String(value ?? '').replaceAll('"', '""')}"`;
@@ -106,6 +111,7 @@ export default function MisView({ initialData }) {
   const [workType, setWorkType] = useState('all');
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState('');
+  const [followUps, setFollowUps] = useState({ data: [], truncated: false, error: null, loading: true });
   const { from, to } = getPeriodRange(mode, anchor, custom);
 
   const load = useCallback(async () => {
@@ -187,7 +193,9 @@ export default function MisView({ initialData }) {
       });
       if (controller.signal.aborted || detailRequestId.current !== requestId) return;
       if (response.error) setDetailError(response.error.message || 'This employee\'s work could not be loaded.');
-      setDetailWorkItems(response.data || []);
+      const workItems = await attachEtaFollowUps(supabaseBrowser(), response.data || []);
+      if (controller.signal.aborted || detailRequestId.current !== requestId) return;
+      setDetailWorkItems(workItems);
       if (response.count !== null && response.count !== undefined) setDetailTotal(response.count);
       setDetailLoading(false);
     }
@@ -195,6 +203,15 @@ export default function MisView({ initialData }) {
     loadEmployeeDetail();
     return () => controller.abort();
   }, [detailPage, employeeFilter, from, to, workType]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setFollowUps({ data: [], truncated: false, error: null, loading: true });
+    loadEtaFollowUpReport(supabaseBrowser(), { from, to, workType, employeeId: employeeFilter === 'all' ? null : employeeFilter, signal: controller.signal }).then((response) => {
+      if (!controller.signal.aborted) setFollowUps({ ...response, loading: false });
+    });
+    return () => controller.abort();
+  }, [employeeFilter, from, to, workType]);
 
   useEffect(() => { setDetailPage(0); }, [employeeFilter, from, to, workType]);
   useEffect(() => () => reportAbortRef.current?.abort(), []);
@@ -226,7 +243,9 @@ export default function MisView({ initialData }) {
         return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem), dueDate || workItem.due_date || '', dueTime, workItem.eta_revised ? 'Yes' : 'No', ...csvDateAndTime(workItem.eta_revised ? workItem.current_eta : null), completedDate, completedTime];
       })
       : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work, row.revised_tasks || 0]);
-    const csv = [[`MIS report: ${periodLabel}`], header, ...values].map((line) => line.map(escapeCsv).join(',')).join('\n');
+    const followUpRows = followUps.data.flatMap((work) => work.changes.map((change) => [kindLabels[work.kind], work.employeeName || '', work.title, ...csvDateAndTime(work.originalEta), ...csvDateAndTime(change.follow_up_eta), change.remark || '', change.created_by_name || '', ...csvDateAndTime(change.created_at), outcomeLabels[work.outcome], ...csvDateAndTime(work.completedAt)]));
+    const followUpLines = followUpRows.length ? [[], ['Follow-up ETAs'], ['Type', 'Employee', 'Work', 'Original Date', 'Original Time', 'Follow-up Date', 'Follow-up Time', 'Remarks', 'Followed up by', 'Followed up Date', 'Followed up Time', 'Result', 'Completed Date', 'Completed Time'], ...followUpRows] : [];
+    const csv = [[`MIS report: ${periodLabel}`], header, ...values, ...followUpLines].map((line) => line.map(escapeCsv).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
@@ -237,7 +256,7 @@ export default function MisView({ initialData }) {
     URL.revokeObjectURL(url);
   }
 
-  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading}><Icon name="download" size={15} />Export CSV</Button></>}>
+  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading || followUps.loading}><Icon name="download" size={15} />Export CSV</Button></>}>
     <div className="report-print-title">MIS REPORT</div>
     <div className="report-print-summary"><span>Period: {periodLabel}</span><span>Employee: {person ? selectedName : 'All employees'}</span><span>Work type: {workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}</span></div>
 
@@ -299,6 +318,29 @@ export default function MisView({ initialData }) {
           </li>;
         })}</ul>
       </> : <ListEmpty icon="chart" title="No report data" description="Scores appear once work is assigned in this period." />}
+    </Surface>
+
+    <Surface>
+      <SurfaceHeader title="Follow-up ETAs" description={`Tasks, checklists and FMS steps with an original ETA in ${periodLabel}. Scores above use the original ETA, not these.`} />
+      {followUps.loading ? <ListSkeleton rows={3} /> : followUps.error ? <InlineError message="The follow-ups could not be loaded." /> : followUps.data.length ? <div className="overflow-x-auto">
+        {followUps.truncated && <p className="px-4 py-2 text-[13.5px] text-muted-foreground">Showing the latest {followUpReportLimit} follow-ups. Pick a shorter period to see the rest.</p>}
+        <table className="w-full min-w-[860px] text-left text-[14px]">
+          <thead className="border-b border-border text-[13px] text-muted-foreground"><tr>
+            <th className="px-4 py-2 font-medium">Work</th><th className="px-2 py-2 font-medium">Person</th><th className="px-2 py-2 font-medium">Original ETA</th><th className="px-2 py-2 font-medium">Follow-up ETA and remarks</th><th className="px-2 py-2 font-medium">Result</th>
+          </tr></thead>
+          <tbody>{followUps.data.map((work) => <tr key={work.workId} className="border-b border-border align-top last:border-b-0">
+            <td className="px-4 py-2.5"><div className="max-w-[280px] font-medium">{work.title}</div><div className="text-[13px] text-muted-foreground">{kindLabels[work.kind]}</div></td>
+            <td className="px-2 py-2.5">{work.employeeName || <span className="text-muted-foreground">Not assigned</span>}</td>
+            <td className="px-2 py-2.5 whitespace-nowrap">{formatDateTime(work.originalEta)}</td>
+            <td className="px-2 py-2.5"><ol className="grid gap-2">{work.changes.map((change) => <li key={change.id}>
+              <span className="font-medium whitespace-nowrap">{formatDateTime(change.follow_up_eta)}</span>
+              {change.remark && <span className="block max-w-[320px] whitespace-pre-line">{change.remark}</span>}
+              <span className="block text-[12.5px] text-muted-foreground">{change.created_by_name || 'Former employee'}, {formatDateTime(change.created_at)}</span>
+            </li>)}</ol></td>
+            <td className="px-2 py-2.5"><span className={cn(['missed', 'late'].includes(work.outcome) && 'font-medium text-destructive')}>{outcomeLabels[work.outcome]}</span>{work.completedAt && <div className="text-[12.5px] whitespace-nowrap text-muted-foreground">{formatDateTime(work.completedAt)}</div>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <ListEmpty icon="clock" title="No follow-ups in this period" description="Follow-up ETAs given on tasks, checklists and FMS steps show here." />}
     </Surface>
 
     {person && <Surface className="report-detail-panel">

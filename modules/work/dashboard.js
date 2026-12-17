@@ -2,6 +2,7 @@ import { canManageWork } from '../identity/roles.mjs';
 import { getActiveEmployees } from '../identity/employee-directory';
 import { getWorkspaceDate, workspaceTimeZone } from '../../lib/business-time';
 import { supabaseBrowser } from '../../lib/supabase-browser';
+import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
 import { addFollowUpMetadata } from '../work-model/follow-up-tasks.mjs';
 import { compareWorkItemsChronologically, getTaskDueDateTime, getWorkItemStatus } from '../work-model/work-items.mjs';
 import { getWorkItemsPage } from './work-list-query';
@@ -57,10 +58,11 @@ async function getUnifiedDashboardData({ now = new Date(), signal, client, emplo
   if (error) return { data: null, error };
   // Today's tasks are already in todayResponse (with follow-ups removed); add only other days.
   const otherOpenTasks = openTaskResponse.data.filter((task) => getWorkItemScheduledDate(task) !== today);
+  const workItems = await attachEtaFollowUps(client || supabaseBrowser(), [...withoutFollowUps(todayResponse.data, holidayDates.data), ...otherOpenTasks, ...fmsItems]);
   return {
     data: {
       metrics: withFms(reportResponse.data.summary, fmsItems, now),
-      todayItems: sortTodaysWorkItems([...withoutFollowUps(todayResponse.data, holidayDates.data), ...otherOpenTasks, ...fmsItems], now),
+      todayItems: sortTodaysWorkItems(workItems, now),
     },
     error: null,
   };

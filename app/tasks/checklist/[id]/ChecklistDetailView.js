@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityFeed, postOptimisticUpdate } from '../../../../components/ActivityFeed';
 import { pageContainerClass } from '../../../../components/AppShell';
+import { FollowUpEtaPanel } from '../../../../components/FollowUpEta';
 import { Icon } from '../../../../components/Icons';
 import { Spinner } from '../../../../components/Loader';
 import { formatDate } from '../../../../components/UI';
@@ -141,6 +142,7 @@ export default function ChecklistDetailView({ id, initialData, initialEmployee }
             <Property label="Proof">{canManage ? <ProofRequirementSelect value={proofRequired} saving={proofSaving} onChange={changeProofRequired} label="Proof requirement for this recurring checklist" /> : proofRequired ? 'Mandatory' : 'Optional'}</Property>
           </PropertyList>
         </Surface>
+        <Surface className="empty:hidden"><FollowUpEtaPanel work={{ kind: 'checklist', id: item.id, title: item.task }} canFollowUp={canManage && ['pending', 'overdue'].includes(status)} /></Surface>
         {(canComplete || proofs.length > 0) && <Surface>{canComplete
           ? <ProofPanel proofs={proofs} onAdd={() => setProofMode('attach')} hint={proofRequired ? 'Proof is mandatory. Add a screenshot before completing this item.' : undefined} />
           : <div className="grid gap-2 p-3"><h2 className="text-[14px] font-semibold text-foreground">Proof screenshots</h2><div className="flex flex-wrap gap-2">{proofs.map((proof) => <ProofThumb key={proof.id} path={proof.proof_url} />)}</div></div>}</Surface>}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell from '../../components/AppShell';
+import { FollowUpEtaDialog, FollowUpEtaNote } from '../../components/FollowUpEta';
 import { FilterSelect, InlineError, ListEmpty, ListSkeleton, StatStrip, Surface, SurfaceHeader, Toolbar, ToolbarSearch } from '../../components/Workflow';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -70,6 +71,7 @@ export default function FmsView({ flow, initialData }) {
   const [view, setView] = useState('open');
   const [step, setStep] = useState('all');
   const [search, setSearch] = useState('');
+  const [followUpWork, setFollowUpWork] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -124,22 +126,24 @@ export default function FmsView({ flow, initialData }) {
           <table className="w-full min-w-[760px] text-left text-[14px]">
             <thead className="border-b border-border text-[13px] text-muted-foreground"><tr>
               <th className="px-4 py-2 font-medium">{fmsItemLabel(flow.process)}</th><th className="px-2 py-2 font-medium">Step</th><th className="px-2 py-2 font-medium">Doer</th>
-              <th className="px-2 py-2 font-medium">Started</th><th className="px-2 py-2 font-medium">Due</th><th className="px-2 py-2 font-medium">{view === 'done' ? 'Done' : 'Status'}</th>
+              <th className="px-2 py-2 font-medium">Started</th><th className="px-2 py-2 font-medium">Due</th><th className="px-2 py-2 font-medium">{view === 'done' ? 'Done' : 'Status'}</th>{view !== 'done' && <th className="px-2 py-2"><span className="sr-only">Actions</span></th>}
             </tr></thead>
             <tbody>{shown.map((item) => <tr key={item.key} className="border-b border-border last:border-b-0">
               <td className="px-4 py-2.5"><div className="font-medium">{item.order_no}</div><div className="max-w-[260px] truncate text-[13px] text-muted-foreground">{item.customer}{item.ref && fmsRefLabel(flow.process, item.step) ? ` · ${fmsRefLabel(flow.process, item.step)} ${item.ref}` : ''}</div></td>
               <td className="px-2 py-2.5">{item.stepName}</td>
               <td className="px-2 py-2.5">{item.doerName || <span className="text-muted-foreground">Not assigned</span>}</td>
               <td className="px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.started_at)}</td>
-              <td className="px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.due_at)}</td>
+              <td className="max-w-[240px] px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.due_at)}<FollowUpEtaNote followUp={item.etaFollowUp} /></td>
               <td className="px-2 py-2.5 whitespace-nowrap">
                 <span className={cn('inline-flex rounded-full px-2 py-0.5 text-[12.5px] font-medium', statusTones[item.status])}>{statusLabels[item.status]}</span>
                 {item.done_at && <div className="text-[12.5px] text-muted-foreground">{formatChecklistDueAt(item.done_at)}</div>}
               </td>
+              {view !== 'done' && <td className="px-2 py-2.5 text-right"><Button variant="outline" size="sm" className="h-8" onClick={() => setFollowUpWork({ kind: 'fms', id: item.key, title: `${item.stepName} · ${item.order_no}`, etaFollowUp: item.etaFollowUp })}>Follow up</Button></td>}
             </tr>)}</tbody>
           </table>
         </div>}
       </Surface>
+      {followUpWork && <FollowUpEtaDialog work={followUpWork} onClose={() => setFollowUpWork(null)} onSaved={() => { setFollowUpWork(null); load(); }} />}
     </>}
   </AppShell>;
 }

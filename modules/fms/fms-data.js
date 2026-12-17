@@ -1,5 +1,6 @@
 import { canManageWork } from '../identity/roles.mjs';
 import { done, fail } from '../../lib/actor';
+import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
 import { doerOf, dueAt, itemStatus } from './fms.mjs';
 
 const itemSelect = 'key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at';
@@ -23,7 +24,7 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
     if (!step) return [];
     return [{ ...item, stepName: step.name, seq: step.seq, doerName: names.get(doerOf(item, step)) || step.doerName, due_at: dueAt(item, step), status: itemStatus(item, step, now) }];
   });
-  return { steps: stepRows, employees: employees.data, items, loadedAt: now.toISOString() };
+  return { steps: stepRows, employees: employees.data, items: await attachEtaFollowUps(admin, items, (item) => item.key), loadedAt: now.toISOString() };
 }
 
 /** Change a step's doer and ETA. Applies to open work at once: due times are worked out from the step. */

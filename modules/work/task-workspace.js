@@ -3,6 +3,8 @@ import { getActiveEmployees } from '../identity/employee-directory';
 import { getFollowUpWorkItems } from './follow-up-queries';
 import { getWorkItemsPage } from './work-list-query';
 import { getWorkReport } from './work-report';
+import { supabaseBrowser } from '../../lib/supabase-browser';
+import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
 import { getWorkItemStatus } from '../work-model/work-items.mjs';
 import { WORK_PAGE_SIZE } from '../work-model/work-list.mjs';
 
@@ -52,7 +54,8 @@ async function loadFollowUpTasksPage({ selectedEmployeeId, filters, page, pageSi
   });
   const summary = { total: matches.length, pending: 0, overdue: 0, completed: 0 };
   matches.forEach((workItem) => { const status = getWorkItemStatus(workItem); if (summary[status] !== undefined) summary[status] += 1; });
-  return { data: { workItems: matches.slice(page * pageSize, (page + 1) * pageSize), total: matches.length, summary }, error: null };
+  const workItems = await attachEtaFollowUps(client || supabaseBrowser(), matches.slice(page * pageSize, (page + 1) * pageSize));
+  return { data: { workItems, total: matches.length, summary }, error: null };
 }
 
 export async function loadTasksWorkspace({ employee, client }) {
@@ -77,7 +80,8 @@ export async function loadTasksPage({ role, employeeId, filters, page = 0, pageS
   const error = workResponse.error || summaryResponse.error;
   if (error) return { data: null, error };
   const hasCount = workResponse.count !== null && workResponse.count !== undefined;
-  return { data: { workItems: workResponse.data || [], total: hasCount ? workResponse.count : undefined, summary: summaryResponse.data?.summary }, error: null };
+  const workItems = await attachEtaFollowUps(client || supabaseBrowser(), workResponse.data || []);
+  return { data: { workItems, total: hasCount ? workResponse.count : undefined, summary: summaryResponse.data?.summary }, error: null };
 }
 
 export async function loadTasksData({ employee, client, filters }) {

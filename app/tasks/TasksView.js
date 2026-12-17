@@ -5,6 +5,7 @@ import { canCompleteChecklist } from '../../modules/checklists/checklist-permiss
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TaskEtaDialog from '../../components/TaskEtaDialog';
+import { FollowUpEtaDialog } from '../../components/FollowUpEta';
 import AppShell from '../../components/AppShell';
 import { Icon } from '../../components/Icons';
 import { Modal } from '../../components/UI';
@@ -66,6 +67,7 @@ export default function TasksView({ initialData }) {
   const [proofTarget, setProofTarget] = useState(null);
   const [requiredProof, setRequiredProof] = useState(null);
   const [etaTask, setEtaTask] = useState(null);
+  const [followUpWork, setFollowUpWork] = useState(null);
   const [deletingTaskId, setDeletingTaskId] = useState(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -274,11 +276,14 @@ export default function TasksView({ initialData }) {
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
   }
 
-  const rowMenu = (workItem) => canCreate && workItem.kind !== 'checklist' ? <DropdownMenu>
+  const rowMenu = (workItem) => canCreate && (workItem.kind !== 'checklist' || getWorkItemStatus(workItem) !== 'completed') ? <DropdownMenu>
     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="size-8 text-muted-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Actions for ${workItem.title}`}><Icon name="more" size={16} /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-40">
-      <DropdownMenuItem disabled={deletingTaskId === workItem.id} onSelect={() => setEtaTask(workItem)}><Icon name="clock" size={15} />Edit ETA</DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" disabled={deletingTaskId === workItem.id} onSelect={() => deleteTask(workItem)}><Icon name="close" size={15} />Delete task</DropdownMenuItem>
+      {getWorkItemStatus(workItem) !== 'completed' && <DropdownMenuItem disabled={deletingTaskId === workItem.id} onSelect={() => setFollowUpWork(workItem)}><Icon name="message" size={15} />Follow up</DropdownMenuItem>}
+      {workItem.kind !== 'checklist' && <>
+        <DropdownMenuItem disabled={deletingTaskId === workItem.id} onSelect={() => setEtaTask(workItem)}><Icon name="clock" size={15} />Edit ETA</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" disabled={deletingTaskId === workItem.id} onSelect={() => deleteTask(workItem)}><Icon name="close" size={15} />Delete task</DropdownMenuItem>
+      </>}
     </DropdownMenuContent>
   </DropdownMenu> : null;
 
@@ -319,6 +324,11 @@ export default function TasksView({ initialData }) {
         </>}
     </Surface>
     {personal && workType !== 'task' && <AssignedChecklists refreshKey={assignedRefresh} />}
+    {canCreate && followUpWork && <FollowUpEtaDialog work={followUpWork} onClose={() => setFollowUpWork(null)} onSaved={() => {
+      setFollowUpWork(null);
+      setMessage('Follow-up ETA saved. The original ETA is unchanged.');
+      load();
+    }} />}
     {canCreate && etaTask && <TaskEtaDialog task={etaTask} onClose={() => setEtaTask(null)} onSaved={() => {
       setEtaTask(null);
       setMessage('Task ETA updated.');

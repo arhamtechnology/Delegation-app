@@ -1,5 +1,6 @@
 'use client';
 
+import { FollowUpEtaNote } from './FollowUpEta';
 import { ListGroup, MetaChip, PersonChip, WorkRow, WorkColumnsHeader } from './Workflow';
 import { cn } from '@/lib/utils';
 import { formatChecklistDueAt } from '../modules/checklists/checklist-data';
@@ -54,7 +55,7 @@ export function WorkItemRow({ workItem, showAssignee = true, canComplete, comple
     priority={workItem.priority}
     title={workItem.title}
     subtitle={showAssignee ? (assignedBy ? `${assignedBy} → ${assignee}` : assignee) : undefined}
-    annotation={annotation}
+    annotation={<>{annotation}<FollowUpEtaNote followUp={workItem.etaFollowUp} /></>}
     note={!showAssignee && assignedBy ? `From ${assignedBy}` : undefined}
     onStatusClick={completable ? () => onComplete(workItem) : undefined}
     statusBusy={completing === workItem.id}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { pageContainerClass } from '../../../components/AppShell';
 import TaskEtaDialog from '../../../components/TaskEtaDialog';
+import { FollowUpEtaPanel } from '../../../components/FollowUpEta';
 import { Icon } from '../../../components/Icons';
 import { Spinner } from '../../../components/Loader';
 import { ActivityFeed, postOptimisticUpdate } from '../../../components/ActivityFeed';
@@ -172,6 +173,7 @@ export default function TaskDetailView({ id, initialData, initialEmployee }) {
             <Property label="Updated"><span suppressHydrationWarning>{relativeTime(task.updated_at || task.created_at)}</span></Property>
           </PropertyList>
         </Surface>
+        <Surface className="empty:hidden"><FollowUpEtaPanel work={{ kind: 'task', id: task.id, title: task.title }} canFollowUp={canManageWork(currentEmployee?.role) && !completed} /></Surface>
         <Surface>
           <ProofPanel proofs={proofs} onAdd={() => setProofMode('attach')} hint={task.proof_required ? 'Proof is mandatory. Add a screenshot before completing this task.' : undefined} />
         </Surface>
