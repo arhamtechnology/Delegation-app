@@ -1,3 +1,4 @@
+import { workspaceRole } from '../identity/workspace-access.mjs';
 import { canManageWork } from '../identity/roles.mjs';
 import { getActiveEmployees } from '../identity/employee-directory';
 import { getFollowUpWorkItems } from './follow-up-queries';
@@ -62,7 +63,7 @@ export async function loadTasksWorkspace({ employee, client }) {
   const manager = canManageWork(employee.role);
   const employeeResponse = manager ? await getActiveEmployees({ client }) : { data: [employee], error: null };
   if (employeeResponse.error) return { data: null, error: employeeResponse.error };
-  return { data: { role: employee.role, employeeId: employee.id, employees: employeeResponse.data || [] }, error: null };
+  return { data: { role: employee.role, tasksOnly: workspaceRole(employee) === 'ea_pallavi', employeeId: employee.id, employees: employeeResponse.data || [] }, error: null };
 }
 
 // Each status section (overdue / pending / completed) pages on its own.
@@ -70,6 +71,7 @@ export const SECTION_PAGE_SIZE = 20;
 export const taskSectionStatuses = ['overdue', 'pending', 'completed'];
 
 export async function loadTasksPage({ role, employeeId, filters, page = 0, pageSize = WORK_PAGE_SIZE, withSummary = true, search = '', client, signal }) {
+  if (workspaceRole({ id: employeeId, role }) === 'ea_pallavi') filters = { ...filters, workType: 'task' };
   const manager = canManageWork(role);
   const selectedEmployeeId = filters.employee === 'all' ? (!manager ? employeeId : null) : filters.employee;
   if (filters.followUp === 'follow-up') return loadFollowUpTasksPage({ selectedEmployeeId, filters, page, pageSize, search, client });

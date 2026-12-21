@@ -1,5 +1,6 @@
 'use client';
 
+import { canOpenWorkspace } from '../../../../modules/identity/workspace-access.mjs';
 import { canManageWork } from '../../../../modules/identity/roles.mjs';
 import { canCompleteChecklist } from '../../../../modules/checklists/checklist-permissions.mjs';
 import Link from 'next/link';
@@ -106,10 +107,11 @@ export default function ChecklistDetailView({ id, initialData, initialEmployee }
     return postOptimisticUpdate({ text, setUpdates, setError, insert: (remarkText) => addChecklistItemUpdate(item.id, user.id, remarkText), refresh: () => load({ background: true }) });
   }
 
-  const back = <Link href="/tasks?workType=checklist" className="inline-flex items-center gap-1 text-[14px] font-medium text-muted-foreground hover:text-foreground"><Icon name="chevronRight" size={14} className="rotate-180" />Checklist work</Link>;
+  const checklistOnly = currentEmployee && !canOpenWorkspace(currentEmployee, '/tasks');
+  const back = <Link href={checklistOnly ? '/checklist' : '/tasks?workType=checklist'} className="inline-flex items-center gap-1 text-[14px] font-medium text-muted-foreground hover:text-foreground"><Icon name="chevronRight" size={14} className="rotate-180" />Checklist work</Link>;
 
   if (loading) return <div className={pageContainerClass}><div className="mb-4">{back}</div><div className="grid gap-3"><div className="h-8 w-2/3 rounded-md bg-muted" /><div className="h-4 w-1/2 rounded bg-muted" /><div className="mt-4 h-40 rounded-xl bg-muted/60" /></div></div>;
-  if (!item) return <div className={pageContainerClass}><div className="mb-4">{back}</div><Surface><ListEmpty icon="checkSquare" title="This checklist item is unavailable" description={error || 'It may not have been generated yet or you may not have access to it.'} action={<Button asChild size="sm"><Link href="/tasks">Back to tasks</Link></Button>} /></Surface></div>;
+  if (!item) return <div className={pageContainerClass}><div className="mb-4">{back}</div><Surface><ListEmpty icon="checkSquare" title="This checklist item is unavailable" description={error || 'It may not have been generated yet or you may not have access to it.'} action={<Button asChild size="sm"><Link href={checklistOnly ? '/checklist' : '/tasks'}>{checklistOnly ? 'Back to checklist' : 'Back to tasks'}</Link></Button>} /></Surface></div>;
 
   const status = getChecklistStatus(item);
   const canComplete = canCompleteChecklist(currentEmployee?.role, currentEmployee?.id, item.employee_id) && status !== 'deactivated';

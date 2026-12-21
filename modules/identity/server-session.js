@@ -1,3 +1,5 @@
+import { canOpenWorkspace } from './workspace-access.mjs';
+import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { AUTH_COOKIE, decodeJwtPayload } from '../../lib/auth-cookie';
@@ -24,4 +26,10 @@ export const getServerSession = cache(async () => {
 
 export async function getSidebarDefaultOpen() {
   return (await cookies()).get('sidebar_state')?.value !== 'false';
+}
+
+export async function getWorkspaceSession(pathname) {
+  const session = await getServerSession();
+  if (session && !canOpenWorkspace(session.employee, pathname)) redirect('/dashboard');
+  return session;
 }

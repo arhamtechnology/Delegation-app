@@ -1,4 +1,4 @@
-import { canManageWork } from './roles.mjs';
+import { canOpenWorkspace } from './workspace-access.mjs';
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
 import { buildCredentialEmail, sendCredentialEmail, siteOrigin } from './credential-email.mjs';
 import { findAuthUserByEmail } from './employee-email';
@@ -115,7 +115,7 @@ export async function createEmployee(request) {
     console.error('Unable to verify employee provisioning permissions.', { code: requesterError.code, message: requesterError.message });
     return errorResponse('Your employee permissions could not be verified.', 500);
   }
-  if (!requester || !canManageWork(requester.role)) return errorResponse('Only authorized workspace managers can create employees.', 403);
+  if (!canOpenWorkspace(requester, '/employees')) return errorResponse('Only authorized workspace managers can create employees.', 403);
 
   let adminClient;
   try {
@@ -239,7 +239,7 @@ export async function deleteEmployee(request) {
     .eq('auth_user_id', user.id)
     .maybeSingle();
   if (requesterError) return errorResponse('Your employee permissions could not be verified.', 500);
-  if (!requester || !canManageWork(requester.role)) return errorResponse('Only authorized workspace managers can delete employees.', 403);
+  if (!canOpenWorkspace(requester, '/employees')) return errorResponse('Only authorized workspace managers can delete employees.', 403);
   if (requester.id === employeeId) return errorResponse('You cannot delete your own employee account.', 409);
 
   const { data: targetEmployee, error: targetError } = await adminClient

@@ -1,3 +1,4 @@
+import { workspaceRole, workspaceWorkType } from '../identity/workspace-access.mjs';
 import { canManageWork, canViewFms } from '../identity/roles.mjs';
 import { getActiveEmployees } from '../identity/employee-directory';
 import { getWorkspaceDate, workspaceTimeZone } from '../../lib/business-time';
@@ -19,7 +20,7 @@ export async function loadDashboardData({ employee, client, signal } = {}) {
     data: {
       employeeId: employee.id,
       name: employee.name,
-      role: employee.role,
+      role: workspaceRole(employee),
       employees: employeeResponse.data || [],
       metrics: workResponse.data?.metrics || {},
       todayItems: workResponse.data?.todayItems || [],
@@ -45,14 +46,16 @@ function sortTodaysWorkItems(workItems, now = new Date()) {
 // The dashboard is today's view: everything due today, in every status, plus today's totals.
 // Tasks still open from other days stay on it until they are closed, so assigned work is never hidden.
 async function getUnifiedDashboardData({ now = new Date(), signal, client, employee } = {}) {
+  const role = workspaceRole(employee);
+  const workType = workspaceWorkType(role);
   const today = getWorkspaceDate(now, workspaceTimeZone);
   const [reportResponse, todayResponse, openTaskResponse, holidayDates, fmsItems] = await Promise.all([
-    getWorkReport({ from: today, to: today, signal, client }),
-    getWorkItemsPage({ dueDate: today, pageSize: 100, includeCount: false, signal, client }),
-    getWorkItemsPage({ workType: 'task', openOnly: true, pageSize: 100, includeCount: false, signal, client }),
+    getWorkReport({ workType, from: today, to: today, signal, client }),
+    getWorkItemsPage({ workType, dueDate: today, pageSize: 100, includeCount: false, signal, client }),
+    workType === 'checklist' ? { data: [] } : getWorkItemsPage({ workType: 'task', openOnly: true, pageSize: 100, includeCount: false, signal, client }),
     getTodayHolidayDates(today, { signal, client }),
     // FMS steps show on the doer's own dashboard; directors and EAs follow them on the FMS page.
-    employee && (canViewFms(employee.role) || (!canManageWork(employee.role) && employee.role !== 'ea_ravi')) ? getFmsWorkItems({ employeeId: employee.id, today, client, signal }) : [],
+    employee && (canViewFms(role) || (!canManageWork(employee.role) && role !== 'ea_ravi')) ? getFmsWorkItems({ employeeId: employee.id, today, client, signal }) : [],
   ]);
   const error = reportResponse.error || todayResponse.error || openTaskResponse.error || holidayDates.error;
   if (error) return { data: null, error };

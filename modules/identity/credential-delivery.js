@@ -1,4 +1,4 @@
-import { canManageWork } from './roles.mjs';
+import { canOpenWorkspace } from './workspace-access.mjs';
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
 import { buildCredentialEmail, credentialBatchSize, sendCredentialEmails, siteOrigin } from './credential-email.mjs';
 
@@ -58,7 +58,7 @@ export async function sendEmployeeCredentials(request) {
 
   const { data: requester, error: requesterError } = await adminClient.from('employees').select('id,role').eq('auth_user_id', user.id).maybeSingle();
   if (requesterError) return jsonError('Your employee permissions could not be verified.', 500);
-  if (!requester || !canManageWork(requester.role)) return jsonError('Only authorized workspace managers can send login details.', 403);
+  if (!canOpenWorkspace(requester, '/employees')) return jsonError('Only authorized workspace managers can send login details.', 403);
 
   let query = adminClient.from('employees').select('id,name,username,active,auth_user_id').order('name');
   query = sendToAll ? query.eq('active', true).not('auth_user_id', 'is', null) : query.in('id', employeeIds);

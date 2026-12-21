@@ -1,5 +1,6 @@
 'use client';
 
+import { isEaRole } from '../../modules/identity/roles.mjs';
 import { canCompleteChecklist } from '../../modules/checklists/checklist-permissions.mjs';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -89,7 +90,7 @@ export default function DashboardView({ initialData }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const isEa = data?.role === 'ea';
+  const isEa = isEaRole(data?.role);
   useEffect(() => {
     if (!isEa || completing) return;
     return startDashboardAutoRefresh(() => load({ background: true }));
@@ -98,11 +99,11 @@ export default function DashboardView({ initialData }) {
   const isEaRavi = data?.role === 'ea_ravi';
   const isEaPallavi = data?.role === 'ea_pallavi';
   const isRegularEaOrManager = ['super_admin', 'assigner', 'ea'].includes(data?.role);
-  const manager = isRegularEaOrManager || isEaPallavi;
+  const manager = isRegularEaOrManager || isEaPallavi || isEaRavi;
 
   const metrics = data?.metrics || {};
   // The tiles count today's work only, so they open the work list on today too.
-  const todayHref = (status) => `/tasks?date=${getWorkspaceDate()}${status ? `&status=${status}` : ''}`;
+  const todayHref = (status) => isEaRavi ? '/checklist' : `/tasks?date=${getWorkspaceDate()}${status ? `&status=${status}` : ''}`;
   const groups = useMemo(() => {
     const query = search.trim().toLowerCase();
     const visible = (items) => sortWorkItemsChronologically((items || []).filter((task) => {
@@ -151,13 +152,13 @@ export default function DashboardView({ initialData }) {
     ]} />
     <ProofPrompt target={justCompleted} onAdd={() => setProofTarget(justCompleted)} onDismiss={() => setJustCompleted(null)} />
     <Surface>
-      <SurfaceHeader title="Today" description="Due today, plus open tasks from other days." actions={<>
-        <Button asChild variant="outline" size="sm" className="h-8"><Link href="/follow-up-tasks"><Icon name="calendar" size={14} />Follow-ups</Link></Button>
-        <Button asChild variant="ghost" size="sm" className="h-8 text-brand"><Link href="/tasks">All work<Icon name="arrowUpRight" size={14} /></Link></Button>
+      <SurfaceHeader title="Today" description={isEaRavi ? "Checklists due today." : "Due today, plus open tasks from other days."} actions={<>
+        {!isEaRavi && !isEaPallavi && <Button asChild variant="outline" size="sm" className="h-8"><Link href="/follow-up-tasks"><Icon name="calendar" size={14} />Follow-ups</Link></Button>}
+        <Button asChild variant="ghost" size="sm" className="h-8 text-brand"><Link href={isEaRavi ? '/checklist' : '/tasks'}>{isEaRavi ? 'Checklist' : 'All work'}<Icon name="arrowUpRight" size={14} /></Link></Button>
       </>} />
       <Toolbar search={manager ? <ToolbarSearch value={search} onChange={setSearch} placeholder="Search today's work or people" /> : null}>
         {manager && <FilterSelect label="Person" value={employeeFilter} onChange={setEmployeeFilter}><option value="all">Anyone</option>{(data?.employees || []).map((employee) => <option value={employee.id} key={employee.id}>{employee.name}</option>)}</FilterSelect>}
-        <FilterSelect label="Type" value={typeFilter} onChange={setTypeFilter}><option value="all">All work</option>{!isEaRavi && <option value="task">Tasks</option>}<option value="checklist">Checklist</option>{(!isEaRavi && (isEaPallavi || data?.role === 'ea' || data?.role === 'super_admin' || data?.role === 'assigner')) && <option value="fms">FMS</option>}</FilterSelect>
+        <FilterSelect label="Type" value={typeFilter} onChange={setTypeFilter}><option value="all">All work</option>{!isEaRavi && <option value="task">Tasks</option>}{!isEaPallavi && <option value="checklist">Checklist</option>}{(!isEaRavi && (isEaPallavi || data?.role === 'ea' || data?.role === 'super_admin' || data?.role === 'assigner')) && <option value="fms">FMS</option>}</FilterSelect>
         <FilterSelect label="Priority" value={priorityFilter} onChange={setPriorityFilter}><option value="all">Any</option><option value="critical">Critical</option><option value="high">High</option><option value="normal">Normal</option></FilterSelect>
         <ClearFiltersButton visible={filtersActive} onClick={clearFilters} />
       </Toolbar>

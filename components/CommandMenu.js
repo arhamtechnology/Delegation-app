@@ -9,7 +9,7 @@ import { supabaseBrowser } from '../lib/supabase-browser';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from '@/components/ui/command';
 import { Spinner } from './Loader';
 
-function useTaskSearch(query, enabled) {
+function useTaskSearch(query, enabled, kinds) {
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
@@ -20,6 +20,7 @@ function useTaskSearch(query, enabled) {
     const timer = window.setTimeout(async () => {
       const { data } = await supabaseBrowser().from('work_items')
         .select('id,kind,title,employee_name,effective_status')
+        .in('kind', kinds.split(','))
         .ilike('search_text', `%${term.slice(0, 80)}%`)
         .order('sort_group', { ascending: true })
         .order('sort_key', { ascending: true })
@@ -28,14 +29,15 @@ function useTaskSearch(query, enabled) {
       if (!controller.signal.aborted) { setResults(data || []); setLoading(false); }
     }, 180);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [enabled, query]);
+  }, [enabled, query, kinds]);
   return { results, loading };
 }
 
 export function CommandMenu({ open, onOpenChange, navItems, canCreate }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
-  const { results, loading } = useTaskSearch(query, open);
+  const kinds = navItems.some((item) => item.href === '/checklist') ? (canCreate ? 'task,checklist' : 'checklist') : 'task';
+  const { results, loading } = useTaskSearch(query, open, kinds);
 
   useEffect(() => { if (!open) setQuery(''); }, [open]);
 

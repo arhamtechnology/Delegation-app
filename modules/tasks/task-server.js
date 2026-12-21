@@ -1,3 +1,4 @@
+import { canOpenWorkspace } from '../identity/workspace-access.mjs';
 import { canManageWork } from '../identity/roles.mjs';
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
 
@@ -28,7 +29,7 @@ export async function authorizeTaskManager(request) {
     console.error('Task manager role lookup failed.', { code: employeeError.code, message: employeeError.message });
     return { response: taskApiError('Your workspace role could not be verified.', 500) };
   }
-  if (!employee || !canManageWork(employee.role)) return { response: taskApiError('You do not have permission to manage tasks.', 403) };
+  if (!canOpenWorkspace(employee, '/tasks') || !canManageWork(employee.role)) return { response: taskApiError('You do not have permission to manage tasks.', 403) };
 
   try {
     return { token, user, employee, userClient, admin: createSupabaseAdminClient() };

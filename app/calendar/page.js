@@ -1,9 +1,8 @@
-import { redirect } from 'next/navigation';
 import AppShell from '../../components/AppShell';
 import CalendarSettings from '../../components/CalendarSettings';
 import { withRenderTime } from '../../lib/render-freshness';
 import { getConfiguredDays } from '../../modules/checklists/non-working-day-rules';
-import { getServerSession } from '../../modules/identity/server-session';
+import { getWorkspaceSession } from '../../modules/identity/server-session';
 import { createSupabaseAdminClient } from '../../lib/supabase-server';
 
 export const metadata = { title: 'Calendar' };
@@ -22,8 +21,7 @@ async function loadCalendarData(session) {
 }
 
 export default async function CalendarPage() {
-  const session = await getServerSession();
-  if (session && !['super_admin', 'ea'].includes(session.employee.role)) redirect('/checklist');
+  const session = await getWorkspaceSession('/calendar');
   const initialData = session ? await loadCalendarData(session).catch(() => null) : null;
   return <AppShell title="Calendar" description="National holidays and employee non-working days used by checklist scheduling."><CalendarSettings initialData={withRenderTime(initialData)} /></AppShell>;
 }

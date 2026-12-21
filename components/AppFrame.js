@@ -1,5 +1,6 @@
 'use client';
 
+import { canOpenWorkspace } from '../modules/identity/workspace-access.mjs';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
@@ -24,7 +25,7 @@ const managerNavItems = [
   { href: '/fms/order', label: 'Order FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/tollfree', label: 'Toll-Free FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/leads', label: 'Leads FMS', icon: 'activity', section: 'FMS' },
-  { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage', roles: ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'] },
+  { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage' },
   { href: '/employees', label: 'Employees', icon: 'users', section: 'Manage' },
   { href: '/mis', label: 'MIS', icon: 'chart', section: 'Manage' },
 ];
@@ -33,24 +34,6 @@ const doerNavItems = [
   { href: '/dashboard', label: 'Dashboard', icon: 'grid', section: 'Workspace' },
   { href: '/tasks', label: 'My Tasks', icon: 'clipboard', section: 'Workspace' },
   { href: '/checklist', label: 'Checklist', icon: 'checkSquare', section: 'Workspace' },
-];
-
-// Role-specific sidebar navigation items for EAs
-const eaRaviNavItems = [
-  { href: '/dashboard', label: 'Dashboard', icon: 'grid', section: 'Workspace' },
-  { href: '/checklist', label: 'Checklist', icon: 'checkSquare', section: 'Workspace' },
-  { href: '/mis', label: 'MIS', icon: 'chart', section: 'Manage' },
-  { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage', roles: ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'] },
-];
-
-const eaPallaviNavItems = [
-  { href: '/dashboard', label: 'Dashboard', icon: 'grid', section: 'Workspace' },
-  { href: '/tasks', label: 'Tasks', icon: 'clipboard', section: 'Workspace' },
-  { href: '/fms/order', label: 'Order FMS', icon: 'activity', section: 'FMS' },
-  { href: '/fms/tollfree', label: 'Toll-Free FMS', icon: 'activity', section: 'FMS' },
-  { href: '/fms/leads', label: 'Leads FMS', icon: 'activity', section: 'FMS' },
-  { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage', roles: ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'] },
-  { href: '/mis', label: 'MIS', icon: 'chart', section: 'Manage' },
 ];
 
 // Reuse the last verified profile so a full reload of a cached session skips the session screen.
@@ -75,9 +58,12 @@ function isActivePath(pathname, href) {
 // cmdk and the command list load the first time the menu opens, not with every page.
 const CommandMenu = dynamic(() => import('./CommandMenu').then((module) => module.CommandMenu), { ssr: false });
 
-function WorkspaceShortcuts({ items, canCreate, onOpenMenu }) {
-  // Follow-ups is open to every role but lives outside the sidebar.
-  const allowedHrefs = useMemo(() => new Set([...items.map((item) => item.href), '/follow-up-tasks']), [items]);
+function WorkspaceShortcuts({ allowFollowUps, items, canCreate, onOpenMenu }) {
+  const allowedHrefs = useMemo(() => {
+    const paths = new Set(items.map((item) => item.href));
+    if (allowFollowUps) paths.add('/follow-up-tasks');
+    return paths;
+  }, [items, allowFollowUps]);
   useWorkspaceShortcuts({ onOpenMenu, canCreate, allowedHrefs });
   return null;
 }
@@ -296,11 +282,7 @@ function WorkspaceFrame({ children, pathname, initialProfile, initialUserId, ini
   }, [authState, pathname, router]);
 
   useEffect(() => {
-    const manager = ['super_admin', 'assigner', 'ea', 'ea_ravi', 'ea_pallavi'].includes(profile?.role);
-    const managerRoute = pathname === '/employees' || pathname.startsWith('/employees/') || pathname === '/mis' || pathname.startsWith('/mis/') || pathname === '/calendar' || pathname.startsWith('/calendar/');
-    const calendarRoute = pathname === '/calendar' || pathname.startsWith('/calendar/');
-    const canManageCalendar = ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'].includes(profile?.role);
-    if (authState === 'authenticated' && profile && ((!manager && managerRoute) || (calendarRoute && !canManageCalendar))) router.replace(calendarRoute ? '/checklist' : '/tasks');
+    if (authState === 'authenticated' && profile && !canOpenWorkspace(profile, pathname)) router.replace('/dashboard');
   }, [authState, pathname, profile, router]);
 
   async function logout() {
@@ -328,30 +310,15 @@ function WorkspaceFrame({ children, pathname, initialProfile, initialUserId, ini
   if (authState === 'password_change_required') return <Loader fullScreen label="Your password needs to be updated..." />;
   if (authState === 'signed_out') return <Loader fullScreen label="Signing you out..." />;
 
-  const isManager = ['super_admin', 'assigner', 'ea', 'ea_ravi', 'ea_pallavi'].includes(profile?.role);
-  const managerRoute = pathname === '/employees' || pathname.startsWith('/employees/') || pathname === '/mis' || pathname.startsWith('/mis/') || pathname === '/calendar' || pathname.startsWith('/calendar/');
-  const calendarRoute = pathname === '/calendar' || pathname.startsWith('/calendar/');
-  const canManageCalendar = ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'].includes(profile?.role);
-  if (managerRoute && !isManager) return <Loader fullScreen label="Redirecting to your tasks..." />;
-  if (calendarRoute && !canManageCalendar) return <Loader fullScreen label="Redirecting to your checklist..." />;
-
-  // Role-specific sidebar navigation items for EAs
-  let visibleItems;
-  if (profile?.role === 'ea_ravi') {
-    visibleItems = eaRaviNavItems;
-  } else if (profile?.role === 'ea_pallavi') {
-    visibleItems = eaPallaviNavItems;
-  } else {
-    visibleItems = isManager ? managerNavItems : doerNavItems;
-  }
-
+  if (!canOpenWorkspace(profile, pathname)) return <Loader fullScreen label="Redirecting to dashboard..." />;
+  const items = profile.role === 'doer' ? doerNavItems : managerNavItems;
+  const visibleItems = items.filter((item) => canOpenWorkspace(profile, item.href));
   const sections = [...new Set(visibleItems.map((item) => item.section))];
-
-  // Managers delegate; everyone else adds tasks for themselves.
-  const canCreate = Boolean(profile?.role);
+  const canCreate = canOpenWorkspace(profile, '/tasks');
+  const allowFollowUps = canOpenWorkspace(profile, '/follow-up-tasks');
   return <SidebarProvider defaultOpen={sidebarOpen}>
     <CloseMobileSidebarOnNavigate pathname={pathname} />
-    <WorkspaceShortcuts items={visibleItems} canCreate={canCreate} onOpenMenu={openMenu} />
+    <WorkspaceShortcuts allowFollowUps={allowFollowUps} items={visibleItems} canCreate={canCreate} onOpenMenu={openMenu} />
     {menuRequested && <CommandMenu open={menuOpen} onOpenChange={setMenuOpen} navItems={visibleItems} canCreate={canCreate} />}
     <AppSidebar pathname={pathname} items={visibleItems} sections={sections} unreadCount={unreadCount} profile={profile} signingOut={signingOut} signOutError={signOutError} onSignOut={logout} onOpenMenu={openMenu} canCreate={canCreate} />
     <SidebarInset className="min-w-0 md:border md:border-border/70">
@@ -363,7 +330,7 @@ function WorkspaceFrame({ children, pathname, initialProfile, initialUserId, ini
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <Button variant="ghost" size="icon" className="size-10 text-muted-foreground md:hidden" aria-label="Search" onClick={openMenu}><Icon name="search" size={24} className="size-6" /></Button>
-          <NotificationBell unreadCount={unreadCount} />
+          {canOpenWorkspace(profile, '/notifications') && <NotificationBell unreadCount={unreadCount} />}
         </div>
       </header>
       {children}

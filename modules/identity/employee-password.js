@@ -1,3 +1,4 @@
+import { canOpenWorkspace } from './workspace-access.mjs';
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
 import { erpLoginMessage, isErpLogin } from './erp-account';
 
@@ -36,7 +37,7 @@ export async function resetEmployeePassword(request) {
 
   const { data: adminEmployee, error: adminEmployeeError } = await adminClient.from('employees').select('id,role').eq('auth_user_id', user.id).maybeSingle();
   if (adminEmployeeError) return jsonError('Unable to verify administrator access.', 500);
-  if (!adminEmployee || adminEmployee.role !== 'super_admin') return jsonError('Only Super Admins can reset employee passwords.', 403);
+  if (!canOpenWorkspace(adminEmployee, '/employees')) return jsonError('Only Super Admins can reset employee passwords.', 403);
 
   const { data: targetEmployee, error: targetEmployeeError } = await adminClient.from('employees').select('id,name,email,auth_user_id').eq('id', employeeId).maybeSingle();
   if (targetEmployeeError) return jsonError('Unable to load the employee account.', 500);

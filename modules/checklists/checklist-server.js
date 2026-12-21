@@ -1,4 +1,5 @@
-import { canManageWork, canViewChecklists, canViewTasks, canViewFms } from '../identity/roles.mjs';
+import { canOpenWorkspace } from '../identity/workspace-access.mjs';
+import { canViewChecklists } from '../identity/roles.mjs';
 import { canManageCalendar } from './checklist-permissions.mjs';
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
 
@@ -34,12 +35,12 @@ export async function authorizeChecklistManager(request) {
   const authorization = await authorizeChecklistEmployee(request, 'You must be signed in to manage checklists.');
   if (authorization.response) return authorization;
   const employeeRole = authorization.employee.role;
-  if (!canManageWork(employeeRole) && !canViewChecklists(employeeRole)) return { response: checklistApiError('You do not have permission to manage checklists.', 403) };
+  if (!canOpenWorkspace(authorization.employee, '/checklist') || !canViewChecklists(employeeRole)) return { response: checklistApiError('You do not have permission to manage checklists.', 403) };
   return authorization;
 }
 
 export async function authorizeNonWorkingDayManager(request) {
-  const authorization = await authorizeChecklistManager(request);
+  const authorization = await authorizeChecklistEmployee(request);
   if (authorization.response) return authorization;
   if (!canManageCalendar(authorization.employee.role)) {
     return { response: checklistApiError('Only Super Admins and EAs can deactivate non-working-day checklist tasks.', 403) };
