@@ -16,6 +16,8 @@ import { formatPeriod, getMisScore, getPeriodRange, getTrendBuckets, misPeriods,
 import { getWorkReport } from '../../modules/work/work-report';
 import { getWorkItemsPage } from '../../modules/work/work-list-query';
 import { getWorkItemStatus } from '../../modules/work-model/work-items.mjs';
+import { attachEtaFollowUps, followUpReportLimit, loadEtaFollowUpReport } from '../../modules/work-model/eta-follow-ups.mjs';
+import { supabaseBrowser } from '../../lib/supabase-browser';
 import { getPageCount, WORK_PAGE_SIZE } from '../../modules/work-model/work-list.mjs';
 
 // Validated pair (dataviz validator, light surface): red = not done, amber = not done on time.
@@ -28,6 +30,9 @@ function formatDateTime(value, withTime = true) {
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat('en-IN', { timeZone: getChecklistTimeZone(), day: 'numeric', month: 'short', year: 'numeric', ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}) }).format(date);
 }
+
+const kindLabels = { task: 'Task', checklist: 'Checklist', fms: 'FMS' };
+const outcomeLabels = { waiting: 'Waiting', missed: 'Follow-up ETA missed', kept: 'Done by follow-up ETA', late: 'Done after follow-up ETA', closed: 'Closed, not done' };
 
 function escapeCsv(value) {
   return `"${String(value ?? '').replaceAll('"', '""')}"`;
@@ -106,6 +111,7 @@ export default function MisView({ initialData }) {
   const [workType, setWorkType] = useState('all');
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState('');
+  const [followUps, setFollowUps] = useState({ data: [], truncated: false, error: null, loading: true });
   const { from, to } = getPeriodRange(mode, anchor, custom);
 
   const load = useCallback(async () => {
@@ -153,7 +159,7 @@ export default function MisView({ initialData }) {
     setPersonReport(null);
     if (employeeFilter === 'all') return undefined;
     const controller = new AbortController();
-    getWorkReport({ employeeId: employeeFilter, workType, from, to, signal: controller.signal }).then((response) => {
+    getWorkReport({ mis: true, employeeId: employeeFilter, workType, from, to, signal: controller.signal }).then((response) => {
       if (!controller.signal.aborted) setPersonReport(response.data || { summary: null, daily: [] });
     });
     return () => controller.abort();
@@ -174,6 +180,7 @@ export default function MisView({ initialData }) {
       setDetailLoading(true);
       setDetailError('');
       const response = await getWorkItemsPage({
+        mis: true,
         page: detailPage,
         pageSize: WORK_PAGE_SIZE,
         employeeId: employeeFilter,
@@ -186,7 +193,9 @@ export default function MisView({ initialData }) {
       });
       if (controller.signal.aborted || detailRequestId.current !== requestId) return;
       if (response.error) setDetailError(response.error.message || 'This employee\'s work could not be loaded.');
-      setDetailWorkItems(response.data || []);
+      const workItems = await attachEtaFollowUps(supabaseBrowser(), response.data || []);
+      if (controller.signal.aborted || detailRequestId.current !== requestId) return;
+      setDetailWorkItems(workItems);
       if (response.count !== null && response.count !== undefined) setDetailTotal(response.count);
       setDetailLoading(false);
     }
@@ -194,6 +203,15 @@ export default function MisView({ initialData }) {
     loadEmployeeDetail();
     return () => controller.abort();
   }, [detailPage, employeeFilter, from, to, workType]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setFollowUps({ data: [], truncated: false, error: null, loading: true });
+    loadEtaFollowUpReport(supabaseBrowser(), { from, to, workType, employeeId: employeeFilter === 'all' ? null : employeeFilter, signal: controller.signal }).then((response) => {
+      if (!controller.signal.aborted) setFollowUps({ ...response, loading: false });
+    });
+    return () => controller.abort();
+  }, [employeeFilter, from, to, workType]);
 
   useEffect(() => { setDetailPage(0); }, [employeeFilter, from, to, workType]);
   useEffect(() => () => reportAbortRef.current?.abort(), []);
@@ -216,16 +234,18 @@ export default function MisView({ initialData }) {
 
   function exportCsv() {
     const header = person
-      ? ['Type', 'Employee', 'Task', 'Priority', 'Status', 'Due Date', 'Due Time', 'Completed Date', 'Completed Time']
-      : ['Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)'];
+      ? ['Type', 'Employee', 'Task', 'Priority', 'Status', 'MIS Due Date', 'MIS Due Time', 'ETA Changed', 'Revised Date', 'Revised Time', 'Completed Date', 'Completed Time']
+      : ['Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)', 'Tasks with ETA changes'];
     const values = person
       ? detailWorkItems.map((workItem) => {
         const [dueDate, dueTime] = csvDateAndTime(workItem.kind === 'checklist' ? workItem.due_at : workItem.eta);
         const [completedDate, completedTime] = csvDateAndTime(workItem.completed_at);
-        return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem), dueDate || workItem.due_date || '', dueTime, completedDate, completedTime];
+        return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem), dueDate || workItem.due_date || '', dueTime, workItem.eta_revised ? 'Yes' : 'No', ...csvDateAndTime(workItem.eta_revised ? workItem.current_eta : null), completedDate, completedTime];
       })
-      : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work]);
-    const csv = [[`MIS report: ${periodLabel}`], header, ...values].map((line) => line.map(escapeCsv).join(',')).join('\n');
+      : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work, row.revised_tasks || 0]);
+    const followUpRows = followUps.data.flatMap((work) => work.changes.map((change) => [kindLabels[work.kind], work.employeeName || '', work.title, ...csvDateAndTime(work.originalEta), ...csvDateAndTime(change.follow_up_eta), change.remark || '', change.created_by_name || '', ...csvDateAndTime(change.created_at), outcomeLabels[work.outcome], ...csvDateAndTime(work.completedAt)]));
+    const followUpLines = followUpRows.length ? [[], ['Follow-up ETAs'], ['Type', 'Employee', 'Work', 'Original Date', 'Original Time', 'Follow-up Date', 'Follow-up Time', 'Remarks', 'Followed up by', 'Followed up Date', 'Followed up Time', 'Result', 'Completed Date', 'Completed Time'], ...followUpRows] : [];
+    const csv = [[`MIS report: ${periodLabel}`], header, ...values, ...followUpLines].map((line) => line.map(escapeCsv).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
@@ -236,7 +256,7 @@ export default function MisView({ initialData }) {
     URL.revokeObjectURL(url);
   }
 
-  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading}><Icon name="download" size={15} />Export CSV</Button></>}>
+  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading || followUps.loading}><Icon name="download" size={15} />Export CSV</Button></>}>
     <div className="report-print-title">MIS REPORT</div>
     <div className="report-print-summary"><span>Period: {periodLabel}</span><span>Employee: {person ? selectedName : 'All employees'}</span><span>Work type: {workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}</span></div>
 
@@ -264,6 +284,9 @@ export default function MisView({ initialData }) {
       <InlineError message={error} onRetry={load} />
     </Surface>
 
+    {shownCounts?.revisedTasks > 0 && !loading && <p className="rounded-lg border border-amber-300/60 bg-amber-500/10 px-4 py-2 text-sm">
+      <strong>ETA changed on {shownCounts.revisedTasks} {shownCounts.revisedTasks === 1 ? 'task' : 'tasks'}.</strong> MIS uses the original ETA for the reporting period and on-time score.
+    </p>}
     <StatStrip items={[
       { label: 'Work not done', value: shownCounts ? percent(score.notDonePercent) : null, status: 'overdue', tone: score.notDonePercent ? 'danger' : undefined, hint: `${score.notDone} of ${score.planned} planned` },
       { label: 'Not done on time', value: shownCounts ? percent(score.notOnTimePercent) : null, icon: 'clock', tone: score.notOnTimePercent ? 'danger' : undefined, hint: `${score.notOnTime} of ${score.planned} late or not done` },
@@ -284,7 +307,9 @@ export default function MisView({ initialData }) {
           const selected = employeeFilter === row.employee_id;
           return <li key={row.employee_id}>
             <button type="button" aria-pressed={selected} onClick={() => setEmployeeFilter(selected ? 'all' : row.employee_id)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-left text-[14.5px] transition-colors hover:bg-muted/50 sm:grid-cols-[minmax(0,1fr)_72px_72px_130px_130px] sm:px-4', selected && 'bg-brand-soft/60 hover:bg-brand-soft')}>
-              <span className={cn('truncate font-medium', selected ? 'text-brand-dark' : 'text-foreground')}>{row.employee_name}</span>
+              <span className={cn('truncate font-medium', selected ? 'text-brand-dark' : 'text-foreground')}>{row.employee_name}
+                {row.revised_tasks > 0 && <span className="block text-xs font-medium text-amber-700 dark:text-amber-400">ETA changed on {row.revised_tasks} {row.revised_tasks === 1 ? 'task' : 'tasks'}</span>}
+              </span>
               <span className="text-right text-muted-foreground tabular-nums"><span className="sm:hidden">Planned </span>{row.score.planned}</span>
               <span className={cn('hidden text-right tabular-nums sm:block', row.score.notDone ? 'font-medium text-destructive' : 'text-muted-foreground')}>{row.score.notDone}</span>
               <span className="max-sm:flex max-sm:items-center max-sm:gap-1.5"><span className="text-[13px] whitespace-nowrap text-muted-foreground sm:hidden">Not done</span><Meter value={row.score.notDonePercent} color={NOT_DONE} /></span>
@@ -295,9 +320,38 @@ export default function MisView({ initialData }) {
       </> : <ListEmpty icon="chart" title="No report data" description="Scores appear once work is assigned in this period." />}
     </Surface>
 
+    <Surface>
+      <SurfaceHeader title="Follow-up ETAs" description={`Tasks, checklists and FMS steps with an original ETA in ${periodLabel}. Scores above use the original ETA, not these.`} />
+      {followUps.loading ? <ListSkeleton rows={3} /> : followUps.error ? <InlineError message="The follow-ups could not be loaded." /> : followUps.data.length ? <div className="overflow-x-auto">
+        {followUps.truncated && <p className="px-4 py-2 text-[13.5px] text-muted-foreground">Showing the latest {followUpReportLimit} follow-ups. Pick a shorter period to see the rest.</p>}
+        <table className="w-full min-w-[860px] text-left text-[14px]">
+          <thead className="border-b border-border text-[13px] text-muted-foreground"><tr>
+            <th className="px-4 py-2 font-medium">Work</th><th className="px-2 py-2 font-medium">Person</th><th className="px-2 py-2 font-medium">Original ETA</th><th className="px-2 py-2 font-medium">Follow-up ETA and remarks</th><th className="px-2 py-2 font-medium">Result</th>
+          </tr></thead>
+          <tbody>{followUps.data.map((work) => <tr key={work.workId} className="border-b border-border align-top last:border-b-0">
+            <td className="px-4 py-2.5"><div className="max-w-[280px] font-medium">{work.title}</div><div className="text-[13px] text-muted-foreground">{kindLabels[work.kind]}</div></td>
+            <td className="px-2 py-2.5">{work.employeeName || <span className="text-muted-foreground">Not assigned</span>}</td>
+            <td className="px-2 py-2.5 whitespace-nowrap">{formatDateTime(work.originalEta)}</td>
+            <td className="px-2 py-2.5"><ol className="grid gap-2">{work.changes.map((change) => <li key={change.id}>
+              <span className="font-medium whitespace-nowrap">{formatDateTime(change.follow_up_eta)}</span>
+              {change.remark && <span className="block max-w-[320px] whitespace-pre-line">{change.remark}</span>}
+              <span className="block text-[12.5px] text-muted-foreground">{change.created_by_name || 'Former employee'}, {formatDateTime(change.created_at)}</span>
+            </li>)}</ol></td>
+            <td className="px-2 py-2.5"><span className={cn(['missed', 'late'].includes(work.outcome) && 'font-medium text-destructive')}>{outcomeLabels[work.outcome]}</span>{work.completedAt && <div className="text-[12.5px] whitespace-nowrap text-muted-foreground">{formatDateTime(work.completedAt)}</div>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <ListEmpty icon="clock" title="No follow-ups in this period" description="Follow-up ETAs given on tasks, checklists and FMS steps show here." />}
+    </Surface>
+
     {person && <Surface className="report-detail-panel">
       <SurfaceHeader title={`${selectedName}'s work`} description={periodLabel} actions={<Button variant="ghost" size="sm" className="h-8" onClick={() => setEmployeeFilter('all')}><Icon name="close" size={14} />Clear person</Button>} />
-      {detailLoading ? <ListSkeleton rows={4} /> : detailError ? <InlineError message={detailError} /> : detailWorkItems.length ? <><WorkColumnsHeader showPerson={false} extraLabel="Completed" /><ul className="divide-y divide-border/70">{detailWorkItems.map((workItem) => <WorkItemRow key={`${workItem.kind}-${workItem.id}`} workItem={workItem} showAssignee={false} extra={workItem.completed_at ? formatDateTime(workItem.completed_at) : ''} />)}</ul></> : <ListEmpty icon="clipboard" title="No work in this period" description="Pick another period to see this person's work." />}
+      {detailLoading ? <ListSkeleton rows={4} /> : detailError ? <InlineError message={detailError} /> : detailWorkItems.length ? <><WorkColumnsHeader showPerson={false} extraLabel="Completed" /><ul className="divide-y divide-border/70">{detailWorkItems.map((workItem) => <WorkItemRow key={`${workItem.kind}-${workItem.id}`} workItem={workItem} showAssignee={false}
+        annotation={workItem.eta_revised && <span className="mt-1 block text-[13px] text-muted-foreground">
+          <strong className="mr-2 text-amber-700 dark:text-amber-400">ETA changed</strong>
+          <span className="inline-block">Original · {formatDateTime(workItem.eta)}</span>{' → '}
+          <span className="inline-block">Current · {formatDateTime(workItem.current_eta)}</span>
+        </span>}
+        extra={workItem.completed_at ? formatDateTime(workItem.completed_at) : ''} />)}</ul></> : <ListEmpty icon="clipboard" title="No work in this period" description="Pick another period to see this person's work." />}
       {detailPageCount > 1 && <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-[14px] text-muted-foreground"><span className="tabular-nums">Page {detailPage + 1} of {detailPageCount}</span><div className="flex gap-1.5"><Button variant="outline" size="sm" className="h-8" onClick={() => setDetailPage((value) => Math.max(0, value - 1))} disabled={detailPage === 0}>Previous</Button><Button variant="outline" size="sm" className="h-8" onClick={() => setDetailPage((value) => Math.min(detailPageCount - 1, value + 1))} disabled={detailPage + 1 >= detailPageCount}>Next</Button></div></div>}
     </Surface>}
   </AppShell>;

@@ -1,4 +1,4 @@
-import { canManageWork } from '../identity/roles.mjs';
+import { canManageWork, canViewChecklists, canViewTasks, canViewFms } from '../identity/roles.mjs';
 import { canManageCalendar } from './checklist-permissions.mjs';
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
 
@@ -33,7 +33,8 @@ export async function authorizeChecklistEmployee(request, signedOutMessage = 'Yo
 export async function authorizeChecklistManager(request) {
   const authorization = await authorizeChecklistEmployee(request, 'You must be signed in to manage checklists.');
   if (authorization.response) return authorization;
-  if (!canManageWork(authorization.employee.role)) return { response: checklistApiError('You do not have permission to manage checklists.', 403) };
+  const employeeRole = authorization.employee.role;
+  if (!canManageWork(employeeRole) && !canViewChecklists(employeeRole)) return { response: checklistApiError('You do not have permission to manage checklists.', 403) };
   return authorization;
 }
 

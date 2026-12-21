@@ -100,3 +100,19 @@ test('wa format: checklist item and recurring task lines say when proof is manda
   assert.match(formatTemplateLine({ ...template, proof_required: true }), /daily at 6:30 PM, proof mandatory$/);
   assert.match(formatTemplateLine({ ...template, proof_required: false, active: false }), /6:30 PM \(paused\)$/);
 });
+
+test('MIS identifies changed ETAs and explains which deadline counts', () => {
+  const text = formatMisReport({
+    summary: { total: 1, completed: 1, overdue: 0, pending: 0, revisedTasks: 1 },
+    rows: [{ employee_name: 'A', total_work: 1, completed_work: 1, on_time_work: 0, overdue_work: 0, pending_work: 0, revised_tasks: 1 }],
+  });
+  assert.match(text, /Scores use original ETAs/);
+  assert.match(text, /• A: .*ETA changed on 1/);
+});
+
+test('department distinguishes two Vipuls without guessing', () => {
+  const staff = ['Human Resources', 'Sales'].map(name => ({ name: 'Vipul Jain', department: { name } }));
+  assert.match(resolveAssigneeName('Vipul', staff).error, /Human Resources/);
+  assert.equal(resolveAssigneeName('Vipul HR', staff).employee, staff[0]);
+  assert.ok(resolveAssigneeName('Vipul HR', [...staff, staff[0]]).error);
+});

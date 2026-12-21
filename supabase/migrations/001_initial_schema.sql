@@ -1,5 +1,5 @@
 create extension if not exists pgcrypto;
-create type public.app_role as enum ('super_admin','assigner','ea','doer');
+create type public.app_role as enum ('super_admin','assigner','ea','ea_ravi','ea_pallavi','doer');
 create type public.task_status as enum ('pending','followup','delayed','submitted','closed','not_required');
 create type public.task_priority as enum ('normal','high','critical');
 create table public.shifts(id uuid primary key default gen_random_uuid(),name text not null,work_days int[] not null default '{1,2,3,4,5,6}',start_time time not null default '09:30',end_time time not null default '18:30',active boolean not null default true,created_at timestamptz default now());
@@ -9,7 +9,7 @@ create table public.employees(id uuid primary key default gen_random_uuid(),auth
 create table public.tasks(id uuid primary key default gen_random_uuid(),title text not null,description text,priority public.task_priority not null default 'normal',status public.task_status not null default 'pending',created_by uuid not null references auth.users(id),assignee_id uuid not null references public.employees(id),follower_ea_id uuid references public.employees(id),eta timestamptz not null,original_eta timestamptz,eta_revised boolean not null default false,proof_required boolean not null default true,proof_note text,submitted_at timestamptz,completed_at timestamptz,cancel_reason text,created_at timestamptz default now(),updated_at timestamptz default now());
 create table public.task_updates(id uuid primary key default gen_random_uuid(),task_id uuid not null references public.tasks(id) on delete cascade,author_user_id uuid not null references auth.users(id),update_type text not null default 'remark',remark text,new_eta timestamptz,proof_url text,created_at timestamptz default now());
 create or replace function public.current_employee() returns public.employees language sql stable security definer set search_path=public as $$ select * from public.employees where auth_user_id=auth.uid() limit 1 $$;
-create or replace function public.is_manager() returns boolean language sql stable security definer set search_path=public as $$ select coalesce((select role in ('super_admin','assigner','ea') from public.employees where auth_user_id=auth.uid()),false) $$;
+create or replace function public.is_manager() returns boolean language sql stable security definer set search_path=public as $$ select coalesce((select role in ('super_admin','assigner','ea','ea_ravi','ea_pallavi') from public.employees where auth_user_id=auth.uid()),false) $$;
 alter table public.employees enable row level security;
 alter table public.tasks enable row level security;
 alter table public.task_updates enable row level security;

@@ -4,6 +4,8 @@ import { canManageWork } from '../../../modules/identity/roles.mjs';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { pageContainerClass } from '../../../components/AppShell';
+import TaskEtaDialog from '../../../components/TaskEtaDialog';
+import { FollowUpEtaPanel } from '../../../components/FollowUpEta';
 import { Icon } from '../../../components/Icons';
 import { Spinner } from '../../../components/Loader';
 import { ActivityFeed, postOptimisticUpdate } from '../../../components/ActivityFeed';
@@ -43,6 +45,7 @@ export default function TaskDetailView({ id, initialData, initialEmployee }) {
   const [error, setError] = useState('');
   const [proofMode, setProofMode] = useState(null);
   const [currentEmployee, setCurrentEmployee] = useState(() => initialEmployee || peekCurrentEmployee()?.employee || null);
+  const [editingEta, setEditingEta] = useState(false);
   const [proofSaving, setProofSaving] = useState(false);
 
   useEffect(() => {
@@ -138,6 +141,10 @@ export default function TaskDetailView({ id, initialData, initialEmployee }) {
       {back}
       <Button size="sm" variant={completed ? 'outline' : 'default'} className="h-8 gap-1.5" onClick={toggleCompletion} disabled={saving}>{saving ? <Spinner /> : <Icon name={completed ? 'activity' : 'check'} size={15} />}{completed ? 'Reopen task' : 'Mark complete'}</Button>
     </div>
+    {editingEta && canManageWork(currentEmployee?.role) && <TaskEtaDialog task={task} onClose={() => setEditingEta(false)} onSaved={(eta) => {
+      setTask((current) => ({ ...current, eta }));
+      setEditingEta(false);
+    }} />}
     {error && <div className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-[14px] text-destructive" role="alert"><Icon name="warning" size={15} />{error}</div>}
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8">
       <article className="min-w-0">
@@ -156,13 +163,17 @@ export default function TaskDetailView({ id, initialData, initialEmployee }) {
             <Property label="Priority"><PriorityIcon priority={task.priority} />{priorityLabels[task.priority] || 'Normal'}</Property>
             <Property label="Assigned by">{task.assigned_by_name ? <PersonChip name={task.assigned_by_name} /> : <span className="text-muted-foreground">—</span>}</Property>
             <Property label="Assignee"><PersonChip name={task.assignee?.name || 'Unassigned'} /></Property>
-            <Property label="Due"><span className={cn(taskStatus === 'overdue' && 'font-medium text-destructive')}>{formatTaskDeadline(task, { includeYear: true })}</span></Property>
+            <Property label="Due">
+              <span className={cn(taskStatus === 'overdue' && 'font-medium text-destructive')}>{formatTaskDeadline(task, { includeYear: true })}</span>
+              {canManageWork(currentEmployee?.role) && <Button variant="ghost" size="icon-sm" aria-label="Edit ETA" title="Edit ETA" onClick={() => setEditingEta(true)}><Icon name="edit" size={15} /></Button>}
+            </Property>
             <Property label="Start">{formatDate(task.start_date)}</Property>
             <Property label="Category">{task.category || 'General'}</Property>
             <Property label="Proof">{canManageWork(currentEmployee?.role) ? <ProofRequirementSelect value={Boolean(task.proof_required)} saving={proofSaving} onChange={changeProofRequired} /> : task.proof_required ? 'Mandatory' : 'Optional'}{proofs.length ? ` · ${proofs.length} screenshot${proofs.length === 1 ? '' : 's'}` : ''}</Property>
             <Property label="Updated"><span suppressHydrationWarning>{relativeTime(task.updated_at || task.created_at)}</span></Property>
           </PropertyList>
         </Surface>
+        <Surface className="empty:hidden"><FollowUpEtaPanel work={{ kind: 'task', id: task.id, title: task.title }} canFollowUp={canManageWork(currentEmployee?.role) && !completed} /></Surface>
         <Surface>
           <ProofPanel proofs={proofs} onAdd={() => setProofMode('attach')} hint={task.proof_required ? 'Proof is mandatory. Add a screenshot before completing this task.' : undefined} />
         </Surface>

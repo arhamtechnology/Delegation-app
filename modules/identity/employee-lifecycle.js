@@ -1,6 +1,8 @@
 import { canManageWork } from './roles.mjs';
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
 import { buildCredentialEmail, sendCredentialEmail, siteOrigin } from './credential-email.mjs';
+import { findAuthUserByEmail } from './employee-email';
+import { isErpLogin } from './erp-account';
 
 const employeeRoles = new Set(['super_admin', 'assigner', 'ea', 'doer']);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -45,6 +47,35 @@ function validatePayload(payload) {
   return { value: { name, email, mobile: mobile || null, role, active: payload.active } };
 }
 
+// The email already has a login (shared ERP auth): make it a Delegation employee with that login.
+// The person keeps their password, so no temporary password or setup email is sent.
+async function linkExistingLogin(adminClient, value) {
+  const { user: authUser, error: lookupError } = await findAuthUserByEmail(adminClient, value.email);
+  if (lookupError || !authUser) return errorResponse('A login exists for this email but could not be loaded. Please try again.', 500);
+
+  const { data: existing, error: existingError } = await adminClient.from('employees').select('id').eq('auth_user_id', authUser.id).maybeSingle();
+  if (existingError) return errorResponse('Unable to check existing employees.', 500);
+  if (existing) return errorResponse('This login is already linked to an employee.', 409);
+
+  let username;
+  try {
+    username = await createUsername(adminClient, value.role);
+  } catch (error) {
+    console.error('Unable to generate an employee username.', { code: error.code, message: error.message });
+    return errorResponse('A unique employee username could not be generated.', 500);
+  }
+
+  const { data: employee, error: employeeError } = await adminClient
+    .from('employees')
+    .insert({ auth_user_id: authUser.id, username, name: value.name, email: value.email, mobile: value.mobile, role: value.role, active: value.active, must_change_password: false })
+    .select('id,auth_user_id,username,name,email,mobile,role,active,must_change_password')
+    .single();
+  if (employeeError || !employee) {
+    console.error('Unable to link an existing login to a new employee.', { code: employeeError?.code, message: employeeError?.message });
+    return errorResponse('The employee record could not be created.', 500);
+  }
+  return Response.json({ employee, email_sent: false, linked_existing_login: true }, { status: 201 });
+}
 
 export async function createEmployee(request) {
   const accessToken = getBearerToken(request);
@@ -103,7 +134,7 @@ export async function createEmployee(request) {
   });
 
   if (authError || !authUser) {
-    if (isDuplicateAuthError(authError)) return errorResponse('An Auth account already exists for this email address.', 409);
+    if (isDuplicateAuthError(authError)) return linkExistingLogin(adminClient, validation.value);
     console.error('Unable to create the employee Auth user.', { code: authError?.code, message: authError?.message });
     if (/password.*(length|characters)|weak password|password.*policy/i.test(authError?.message || '')) {
       return errorResponse('The temporary password 123456 was rejected by Supabase. Check the Supabase Auth password policy, then try again.', 400);
@@ -266,7 +297,7 @@ export async function deleteEmployee(request) {
   }
   if (!deletedEmployee) return errorResponse('Employee deletion did not affect the requested employee.', 404);
 
-  if (targetEmployee.auth_user_id) {
+  if (targetEmployee.auth_user_id && !(await isErpLogin(adminClient, targetEmployee.auth_user_id))) {
     const { error: authDeleteError } = await adminClient.auth.admin.deleteUser(targetEmployee.auth_user_id);
     if (authDeleteError) {
       console.error('Employee was deleted but the linked Auth user could not be removed.', { code: authDeleteError.code, message: authDeleteError.message, authUserId: targetEmployee.auth_user_id, employeeId });

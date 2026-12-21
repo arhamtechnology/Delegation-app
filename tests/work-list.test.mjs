@@ -84,6 +84,10 @@ test('dashboard uses the aggregate RPC and bounded work-page query instead of lo
   assert.match(dashboardSource, /loadDashboardData\(\{ employee, signal: controller\.signal \}\)/);
   assert.match(dataSource, /getWorkReport\(\{ from: today, to: today, signal, client \}\)/);
   assert.match(dataSource, /getWorkItemsPage\(\{ dueDate: today, pageSize: \d+, includeCount: false, signal, client \}\)/);
-  assert.match(reportSource, /\.rpc\('get_work_report'/);
+  assert.match(reportSource, /mis = false/);
+  assert.match(reportSource, /reportName = mis \? 'get_mis_work_report' : 'get_work_report'/);
+  assert.match(reportSource, /\.rpc\(reportName,/);
+  const misSource = await readFile(new URL('../modules/work/mis.js', import.meta.url), 'utf8');
+  assert.match(misSource, /getWorkReport\(\{ \.\.\.filters, mis: true/);
   assert.doesNotMatch(dataSource, /getLegacyFollowUpItems/);
 });

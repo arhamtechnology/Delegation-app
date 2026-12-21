@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient, createSupabaseUserClient, getBearerToken } from '../../lib/supabase-server';
+import { erpLoginMessage, isErpLogin } from './erp-account';
 
 function jsonError(error, status) {
   return Response.json({ error }, { status });
@@ -41,6 +42,7 @@ export async function resetEmployeePassword(request) {
   if (targetEmployeeError) return jsonError('Unable to load the employee account.', 500);
   if (!targetEmployee) return jsonError('Employee not found.', 404);
   if (!targetEmployee.auth_user_id) return jsonError('This employee does not have a linked login account.', 409);
+  if (await isErpLogin(adminClient, targetEmployee.auth_user_id)) return jsonError(erpLoginMessage, 409);
 
   const { data: authAccount, error: authAccountError } = await adminClient.auth.admin.getUserById(targetEmployee.auth_user_id);
   if (authAccountError || !authAccount?.user) return jsonError('The employee login account could not be found.', 404);

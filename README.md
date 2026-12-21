@@ -27,7 +27,14 @@ git push -u origin main
 ```
 Do not upload `.env.local`.
 
-## 2. Create the new Supabase project
+## 2. Database (ERP project since December 2026)
+Delegation and Stash now live in the ERP Supabase project `tmtxjbsxizhsmxufynhc` and sign in with ERP logins. Their schema is `Arham-ERP/supabase/migrations/20270414000000_delegation_stash_schema.sql`. Add every new Delegation or Stash migration to `Arham-ERP/supabase/migrations/` and follow the ERP rules: add new files only, dry-run in a rolled-back transaction, never `supabase db push`. The files in `supabase/migrations/` here are history only. The old project `manzuvzslewsiucqrawm` is retired.
+
+Logins with an ERP role are managed in the ERP: Delegation will not delete them or change their password or email.
+
+The steps below are the original standalone setup, kept for reference.
+
+## 2a. Create the new Supabase project (standalone, historical)
 1. Sign into the developer's Supabase account and create a project.
 2. Save the database password securely.
 3. Open **SQL Editor → New query**.

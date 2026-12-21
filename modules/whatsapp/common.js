@@ -1,4 +1,4 @@
-import { canManageWork } from '../identity/roles.mjs';
+import { canManageWork, canViewChecklists, canViewTasks, canViewFms } from '../identity/roles.mjs';
 import { getWorkspaceDate, localDateTimeToIso } from '../../lib/business-time';
 
 // Shared by the read handlers and the proposal builders.
@@ -14,10 +14,15 @@ export function dueToIso(dateValue, timeValue) {
 export async function loadAssignees(admin) {
   const { data, error } = await admin
     .from('employees')
-    .select('id,name,role,active')
+    .select('id,name,role,active,email,department:departments(name)')
     .eq('active', true)
-    .not('role', 'in', '("super_admin","assigner","ea")')
+    .not('role', 'in', '("super_admin","assigner","ea","ea_ravi","ea_pallavi")')
     .order('name');
   if (error) throw error;
-  return (data || []).filter((employee) => employee.active === true && !canManageWork(employee.role));
+  return (data || []).filter((employee) => employee.active === true && !canManageWork(employee.role) && !canViewChecklists(employee.role) && !canViewTasks(employee.role) && !canViewFms(employee.role))
+    .map(({ email, ...employee }) => ({
+      ...employee,
+      // Some imported staff have only a departmental mailbox. Never send addresses to Claude.
+      department: employee.department ?? (/^hr@/i.test(email ?? '') ? { name: 'HR' } : null),
+    }));
 }

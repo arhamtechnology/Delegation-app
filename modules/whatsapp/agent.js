@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { runTool } from './dispatch';
-import { buildDynamicContext, buildSystem, toolDefinitions } from './tools.mjs';
+import { assigneeLabel } from './format.mjs';
+import { conversationMessages, buildDynamicContext, buildSystem, toolDefinitions } from './tools.mjs';
 
 export const HAIKU_MODEL = 'claude-haiku-5-5';
 const maxSteps = 3;
@@ -16,8 +17,8 @@ export async function runAgent({ text, admin, actor, assignees, history, now }) 
   const proposals = [];
   const offers = [];
   const toolContext = { admin, actor, assignees, proposals, offers };
-  const system = buildSystem(buildDynamicContext({ actor, assigneeNames: assignees.map((employee) => employee.name), history, now }));
-  const messages = [{ role: 'user', content: text }];
+  const system = buildSystem(buildDynamicContext({ actor, assigneeNames: assignees.map(assigneeLabel), now }));
+  const messages = conversationMessages(history, text);
   const usage = { model: HAIKU_MODEL, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 };
   let reply = '';
 

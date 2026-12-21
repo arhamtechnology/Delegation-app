@@ -1,7 +1,8 @@
-import { canManageWork } from '../identity/roles.mjs';
+import { canManageWork, canViewFms } from '../identity/roles.mjs';
 import { getActiveEmployees } from '../identity/employee-directory';
 import { getWorkspaceDate, workspaceTimeZone } from '../../lib/business-time';
 import { supabaseBrowser } from '../../lib/supabase-browser';
+import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
 import { addFollowUpMetadata } from '../work-model/follow-up-tasks.mjs';
 import { compareWorkItemsChronologically, getTaskDueDateTime, getWorkItemStatus } from '../work-model/work-items.mjs';
 import { getWorkItemsPage } from './work-list-query';
@@ -51,16 +52,17 @@ async function getUnifiedDashboardData({ now = new Date(), signal, client, emplo
     getWorkItemsPage({ workType: 'task', openOnly: true, pageSize: 100, includeCount: false, signal, client }),
     getTodayHolidayDates(today, { signal, client }),
     // FMS steps show on the doer's own dashboard; directors and EAs follow them on the FMS page.
-    employee && !canManageWork(employee.role) ? getFmsWorkItems({ employeeId: employee.id, today, client, signal }) : [],
+    employee && (canViewFms(employee.role) || (!canManageWork(employee.role) && employee.role !== 'ea_ravi')) ? getFmsWorkItems({ employeeId: employee.id, today, client, signal }) : [],
   ]);
   const error = reportResponse.error || todayResponse.error || openTaskResponse.error || holidayDates.error;
   if (error) return { data: null, error };
   // Today's tasks are already in todayResponse (with follow-ups removed); add only other days.
   const otherOpenTasks = openTaskResponse.data.filter((task) => getWorkItemScheduledDate(task) !== today);
+  const workItems = await attachEtaFollowUps(client || supabaseBrowser(), [...withoutFollowUps(todayResponse.data, holidayDates.data), ...otherOpenTasks, ...fmsItems]);
   return {
     data: {
       metrics: withFms(reportResponse.data.summary, fmsItems, now),
-      todayItems: sortTodaysWorkItems([...withoutFollowUps(todayResponse.data, holidayDates.data), ...otherOpenTasks, ...fmsItems], now),
+      todayItems: sortTodaysWorkItems(workItems, now),
     },
     error: null,
   };

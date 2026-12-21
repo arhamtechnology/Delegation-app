@@ -13,8 +13,9 @@ function getWorkReportFilterDiagnostic({ workType, status, priority, employeeId,
   };
 }
 
-export async function getWorkReport({ workType = 'all', status = 'all', priority = 'all', employeeId, from, to, search, signal, client } = {}) {
-  let query = (client || supabaseBrowser()).rpc('get_work_report', {
+export async function getWorkReport({ workType = 'all', status = 'all', priority = 'all', employeeId, from, to, search, signal, client, mis = false } = {}) {
+  const reportName = mis ? 'get_mis_work_report' : 'get_work_report';
+  let query = (client || supabaseBrowser()).rpc(reportName, {
     p_work_type: workType,
     p_status: status,
     p_from: from || null,
@@ -31,7 +32,7 @@ export async function getWorkReport({ workType = 'all', status = 'all', priority
   if (response.error) {
     const error = getWorkQueryError(response.error);
     console.error('[mis] get_work_report failed', {
-      query: 'get_work_report',
+      query: reportName,
       durationMs,
       filters,
       code: response.error.code || null,
@@ -45,7 +46,7 @@ export async function getWorkReport({ workType = 'all', status = 'all', priority
   const report = validateWorkReportPayload(response.data);
   if (report.error) {
     console.error('[mis] get_work_report returned an invalid payload', {
-      query: 'get_work_report',
+      query: reportName,
       durationMs,
       filters,
       hasSummary: Boolean(response.data?.summary),
@@ -54,7 +55,7 @@ export async function getWorkReport({ workType = 'all', status = 'all', priority
     return { data: null, error: report.error, durationMs };
   }
 
-  const diagnostic = { query: 'get_work_report', durationMs, filters, total: report.data.summary.total, employeeRowCount: report.data.employees.length };
+  const diagnostic = { query: reportName, durationMs, filters, total: report.data.summary.total, employeeRowCount: report.data.employees.length };
   if (report.data.summary.total === 0) console.warn('[mis] get_work_report returned zero visible rows', diagnostic);
   else if (process.env.NODE_ENV !== 'production' || durationMs >= 1500) console.info('[mis] get_work_report completed', diagnostic);
   return { data: report.data, error: null, durationMs };

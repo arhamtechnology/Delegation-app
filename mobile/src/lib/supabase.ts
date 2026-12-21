@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { exchangeAt, withLegacySession } from './legacy-session';
 
 // Expo SecureStore adapter for Supabase
 const ExpoSecureStoreAdapter = {
@@ -32,7 +33,7 @@ const employeeStorageKey = `delegation-${new URL(supabaseUrl).hostname}-employee
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: ExpoSecureStoreAdapter,
+    storage: withLegacySession(ExpoSecureStoreAdapter, (token) => exchangeAt('https://task.arham.app/api/auth/exchange', token)),
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

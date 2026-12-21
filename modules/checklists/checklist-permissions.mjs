@@ -1,4 +1,4 @@
-const calendarManagerRoles = new Set(['super_admin', 'ea']);
+const calendarManagerRoles = new Set(['super_admin', 'ea', 'ea_ravi', 'ea_pallavi']);
 const ownChecklistRoles = new Set(['doer', 'assigner']);
 
 export function canManageCalendar(role) {
