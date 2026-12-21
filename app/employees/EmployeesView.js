@@ -268,7 +268,7 @@ export default function EmployeesView({ initialData }) {
     }
   }
 
-  const canDeleteEmployees = ['super_admin', 'assigner', 'ea'].includes(currentRole);
+  const canDeleteEmployees = ['super_admin', 'assigner', 'ea', 'ea_ravi', 'ea_pallavi'].includes(currentRole);
   const canSendCredentials = canDeleteEmployees;
 
   return <AppShell title="People" description="Your workspace roster, roles, and login access." actions={<>{canSendCredentials && <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={sendingCredentials !== null} onClick={() => sendCredentials(null)}>{sendingCredentials === 'all' ? <><Spinner />Sending…</> : <><Icon name="mail" size={15} />Email login details</>}</Button>}<Button size="sm" className="h-8 gap-1.5" onClick={openCreate}><Icon name="plus" size={15} />Add employee</Button></>}>

@@ -95,7 +95,7 @@ export default function DashboardView({ initialData }) {
     return startDashboardAutoRefresh(() => load({ background: true }));
   }, [isEa, completing, load]);
 
-  const manager = Boolean(data && ['super_admin', 'assigner', 'ea'].includes(data.role));
+  const manager = Boolean(data && ['super_admin', 'assigner', 'ea', 'ea_ravi', 'ea_pallavi'].includes(data.role));
 
   const metrics = data?.metrics || {};
   // The tiles count today's work only, so they open the work list on today too.
