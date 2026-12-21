@@ -1,5 +1,9 @@
 const workManagerRoles = new Set(['super_admin', 'assigner', 'ea']);
 
+export function canManageWork(role) {
+  return workManagerRoles.has(role);
+}
+
 // Specific EA roles for granular access control
 const eaRoles = {
   ravi: 'ea_ravi',
