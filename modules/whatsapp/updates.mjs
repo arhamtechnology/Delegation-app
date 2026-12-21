@@ -61,7 +61,7 @@ export function formatDailyUpdate({ date, isToday, employeeName, created, comple
   return [header, totals, ...(checklistLine ? [checklistLine] : []), ...sections].join('\n\n') + (sections.length ? '' : '\n\nNo activity yet.');
 }
 
-const nonWorkingDayRoles = new Set(['super_admin', 'ea']);
+const nonWorkingDayRoles = new Set(['super_admin', 'ea', 'ea_ravi', 'ea_pallavi']);
 
 /** Help for the sender's role; leave/holiday lines are left out where the app would refuse them. */
 export function helpTextFor(role) {

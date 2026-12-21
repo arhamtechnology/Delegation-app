@@ -159,7 +159,7 @@ export function buildSystem(dynamicContext) {
   ];
 }
 
-const roleLabels = { super_admin: 'Director', assigner: 'Director', ea: 'EA' };
+const roleLabels = { super_admin: 'Director', assigner: 'Director', ea: 'EA', ea_ravi: 'EA Ravi', ea_pallavi: 'EA Pallavi' };
 // Keep transcript data out of the privileged system prompt. Preserve multiline
 // clarification choices and the full request, including details at the end.
 export function conversationMessages(history, text) {

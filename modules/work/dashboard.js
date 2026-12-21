@@ -1,4 +1,4 @@
-import { canManageWork } from '../identity/roles.mjs';
+import { canManageWork, canViewFms } from '../identity/roles.mjs';
 import { getActiveEmployees } from '../identity/employee-directory';
 import { getWorkspaceDate, workspaceTimeZone } from '../../lib/business-time';
 import { supabaseBrowser } from '../../lib/supabase-browser';
@@ -52,7 +52,7 @@ async function getUnifiedDashboardData({ now = new Date(), signal, client, emplo
     getWorkItemsPage({ workType: 'task', openOnly: true, pageSize: 100, includeCount: false, signal, client }),
     getTodayHolidayDates(today, { signal, client }),
     // FMS steps show on the doer's own dashboard; directors and EAs follow them on the FMS page.
-    employee && !canManageWork(employee.role) ? getFmsWorkItems({ employeeId: employee.id, today, client, signal }) : [],
+    employee && (canViewFms(employee.role) || (!canManageWork(employee.role) && employee.role !== 'ea_ravi')) ? getFmsWorkItems({ employeeId: employee.id, today, client, signal }) : [],
   ]);
   const error = reportResponse.error || todayResponse.error || openTaskResponse.error || holidayDates.error;
   if (error) return { data: null, error };

@@ -1,4 +1,4 @@
-import { canManageWork } from '../identity/roles.mjs';
+import { canManageWork, canViewChecklists, canViewTasks, canViewFms } from '../identity/roles.mjs';
 import { canPropose } from './permissions.mjs';
 
 // Runs confirmed proposals. The app's own rules (lib/server/*) are passed in as `rules`,
@@ -14,7 +14,10 @@ function statusFields(status, nowIso) {
 async function isAssignable(admin, employeeId) {
   const { data, error } = await admin.from('employees').select('id,active,role').eq('id', employeeId).maybeSingle();
   if (error) throw error;
-  return data?.active === true && !canManageWork(data.role);
+  const role = data.role;
+  // Both ea_ravi and ea_pallavi are EAs and should not receive task assignments like regular ea
+  const isEaRole = role === 'ea' || role === 'ea_ravi' || role === 'ea_pallavi';
+  return data?.active === true && !canManageWork(role) && !isEaRole;
 }
 
 function ruleActor(actor) {

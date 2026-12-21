@@ -25,7 +25,7 @@ function loadTaskAssignees(supabase) {
     .from('employees')
     .select('id,name,email,active,role')
     .eq('active', true)
-    .not('role', 'in', '("super_admin","assigner","ea")')
+    .not('role', 'in', '("super_admin","assigner","ea","ea_ravi","ea_pallavi")')
     .order('name')
     .then((response) => (response.error ? response : { ...response, data: (response.data || []).filter(isEligibleTaskAssignee) }));
 }

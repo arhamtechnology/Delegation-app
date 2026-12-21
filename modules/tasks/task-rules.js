@@ -1,11 +1,11 @@
-import { canManageWork } from '../identity/roles.mjs';
+import { canManageWork, canViewTasks } from '../identity/roles.mjs';
 import { done, fail } from '../../lib/actor';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // Permanent delete; task_updates rows cascade. Same rule as DELETE /api/tasks.
 export async function deleteTask(admin, actor, payload) {
-  if (!canManageWork(actor.role)) return fail('You do not have permission to manage tasks.', 403);
+  if (!canManageWork(actor.role) && !canViewTasks(actor.role)) return fail('You do not have permission to manage tasks.', 403);
   if (!uuidPattern.test(payload?.id || '')) return fail('A valid task is required.', 400);
 
   const { data: task, error: taskError } = await admin

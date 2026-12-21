@@ -1,4 +1,4 @@
-import { canManageWork } from '../identity/roles.mjs';
+import { canManageWork, canViewChecklists, canViewTasks, canViewFms } from '../identity/roles.mjs';
 import { createSupabaseAdminClient } from '../../lib/supabase-server';
 import { loadAssignees } from './common';
 import { executeProposals } from './execute';
@@ -65,7 +65,10 @@ async function loadActor(admin, chatId) {
     if (error) throw error;
     actor = data;
   }
-  return actor?.active === true && actor.auth_user_id && canManageWork(actor.role) ? { ...actor, chatId } : null;
+  const isEaOrManager = canManageWork(actor.role);
+  const isEaRavi = actor.role === 'ea_ravi';
+  const isEaPallavi = actor.role === 'ea_pallavi';
+  return actor?.active === true && actor.auth_user_id && (isEaOrManager || isEaRavi || isEaPallavi) ? { ...actor, chatId } : null;
 }
 
 async function loadHistory(admin, chatId, excludeId) {

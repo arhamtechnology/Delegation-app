@@ -1,4 +1,4 @@
-import { canManageWork } from '../identity/roles.mjs';
+import { canManageWork, canViewFms } from '../identity/roles.mjs';
 import { done, fail } from '../../lib/actor';
 import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
 import { doerOf, dueAt, itemStatus } from './fms.mjs';
@@ -29,7 +29,7 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
 
 /** Change a step's doer and ETA. Applies to open work at once: due times are worked out from the step. */
 export async function updateFmsStep(admin, actor, payload) {
-  if (!canManageWork(actor.role)) return fail('Only directors and EAs can change FMS steps.', 403);
+  if (!canManageWork(actor.role) && !canViewFms(actor.role)) return fail('Only directors and EAs can change FMS steps.', 403);
   const eta = Number(payload?.eta_minutes);
   const doerId = payload?.doer_id || null;
   if (!Number.isInteger(eta) || eta < 5 || eta > 43200) return fail('ETA must be between 5 minutes and 30 days.', 400);
