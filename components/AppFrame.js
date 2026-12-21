@@ -24,7 +24,7 @@ const managerNavItems = [
   { href: '/fms/order', label: 'Order FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/tollfree', label: 'Toll-Free FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/leads', label: 'Leads FMS', icon: 'activity', section: 'FMS' },
-  { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage', roles: ['super_admin', 'ea'] },
+  { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage', roles: ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'] },
   { href: '/employees', label: 'Employees', icon: 'users', section: 'Manage' },
   { href: '/mis', label: 'MIS', icon: 'chart', section: 'Manage' },
 ];
@@ -33,6 +33,24 @@ const doerNavItems = [
   { href: '/dashboard', label: 'Dashboard', icon: 'grid', section: 'Workspace' },
   { href: '/tasks', label: 'My Tasks', icon: 'clipboard', section: 'Workspace' },
   { href: '/checklist', label: 'Checklist', icon: 'checkSquare', section: 'Workspace' },
+];
+
+// Role-specific sidebar navigation items for EAs
+const eaRaviNavItems = [
+  { href: '/dashboard', label: 'Dashboard', icon: 'grid', section: 'Workspace' },
+  { href: '/checklist', label: 'Checklist', icon: 'checkSquare', section: 'Workspace' },
+  { href: '/mis', label: 'MIS', icon: 'chart', section: 'Manage' },
+  { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage', roles: ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'] },
+];
+
+const eaPallaviNavItems = [
+  { href: '/dashboard', label: 'Dashboard', icon: 'grid', section: 'Workspace' },
+  { href: '/tasks', label: 'Tasks', icon: 'clipboard', section: 'Workspace' },
+  { href: '/fms/order', label: 'Order FMS', icon: 'activity', section: 'FMS' },
+  { href: '/fms/tollfree', label: 'Toll-Free FMS', icon: 'activity', section: 'FMS' },
+  { href: '/fms/leads', label: 'Leads FMS', icon: 'activity', section: 'FMS' },
+  { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage', roles: ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'] },
+  { href: '/mis', label: 'MIS', icon: 'chart', section: 'Manage' },
 ];
 
 // Reuse the last verified profile so a full reload of a cached session skips the session screen.
@@ -278,10 +296,10 @@ function WorkspaceFrame({ children, pathname, initialProfile, initialUserId, ini
   }, [authState, pathname, router]);
 
   useEffect(() => {
-    const manager = ['super_admin', 'assigner', 'ea'].includes(profile?.role);
+    const manager = ['super_admin', 'assigner', 'ea', 'ea_ravi', 'ea_pallavi'].includes(profile?.role);
     const managerRoute = pathname === '/employees' || pathname.startsWith('/employees/') || pathname === '/mis' || pathname.startsWith('/mis/') || pathname === '/calendar' || pathname.startsWith('/calendar/');
     const calendarRoute = pathname === '/calendar' || pathname.startsWith('/calendar/');
-    const canManageCalendar = ['super_admin', 'ea'].includes(profile?.role);
+    const canManageCalendar = ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'].includes(profile?.role);
     if (authState === 'authenticated' && profile && ((!manager && managerRoute) || (calendarRoute && !canManageCalendar))) router.replace(calendarRoute ? '/checklist' : '/tasks');
   }, [authState, pathname, profile, router]);
 
@@ -310,13 +328,23 @@ function WorkspaceFrame({ children, pathname, initialProfile, initialUserId, ini
   if (authState === 'password_change_required') return <Loader fullScreen label="Your password needs to be updated..." />;
   if (authState === 'signed_out') return <Loader fullScreen label="Signing you out..." />;
 
-  const isManager = ['super_admin', 'assigner', 'ea'].includes(profile?.role);
+  const isManager = ['super_admin', 'assigner', 'ea', 'ea_ravi', 'ea_pallavi'].includes(profile?.role);
   const managerRoute = pathname === '/employees' || pathname.startsWith('/employees/') || pathname === '/mis' || pathname.startsWith('/mis/') || pathname === '/calendar' || pathname.startsWith('/calendar/');
   const calendarRoute = pathname === '/calendar' || pathname.startsWith('/calendar/');
-  const canManageCalendar = ['super_admin', 'ea'].includes(profile?.role);
+  const canManageCalendar = ['super_admin', 'ea', 'ea_ravi', 'ea_pallavi'].includes(profile?.role);
   if (managerRoute && !isManager) return <Loader fullScreen label="Redirecting to your tasks..." />;
   if (calendarRoute && !canManageCalendar) return <Loader fullScreen label="Redirecting to your checklist..." />;
-  const visibleItems = (isManager ? managerNavItems : doerNavItems).filter((item) => !item.roles || item.roles.includes(profile?.role));
+
+  // Role-specific sidebar navigation items for EAs
+  let visibleItems;
+  if (profile?.role === 'ea_ravi') {
+    visibleItems = eaRaviNavItems;
+  } else if (profile?.role === 'ea_pallavi') {
+    visibleItems = eaPallaviNavItems;
+  } else {
+    visibleItems = isManager ? managerNavItems : doerNavItems;
+  }
+
   const sections = [...new Set(visibleItems.map((item) => item.section))];
 
   // Managers delegate; everyone else adds tasks for themselves.
