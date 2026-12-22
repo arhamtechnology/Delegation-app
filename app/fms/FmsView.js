@@ -129,7 +129,7 @@ export default function FmsView({ flow, initialData }) {
               <th className="px-2 py-2 font-medium">Started</th><th className="px-2 py-2 font-medium">Due</th><th className="px-2 py-2 font-medium">{view === 'done' ? 'Done' : 'Status'}</th>{view !== 'done' && <th className="px-2 py-2"><span className="sr-only">Actions</span></th>}
             </tr></thead>
             <tbody>{shown.map((item) => <tr key={item.key} className="border-b border-border last:border-b-0">
-              <td className="px-4 py-2.5"><div className="font-medium">{item.order_no}</div><div className="max-w-[260px] truncate text-[13px] text-muted-foreground">{item.customer}{item.ref && fmsRefLabel(flow.process, item.step) ? ` · ${fmsRefLabel(flow.process, item.step)} ${item.ref}` : ''}</div></td>
+              <td className="px-4 py-2.5"><a className="font-medium underline underline-offset-2 hover:no-underline" href={`/api/fms/open?key=${encodeURIComponent(item.key)}`} target="_blank" rel="noopener noreferrer" title="Open in ERP">{item.order_no}<span className="sr-only"> (opens in the ERP, new tab)</span></a><div className="max-w-[260px] truncate text-[13px] text-muted-foreground">{item.customer}{item.ref && fmsRefLabel(flow.process, item.step) ? ` · ${fmsRefLabel(flow.process, item.step)} ${item.ref}` : ''}</div></td>
               <td className="px-2 py-2.5">{item.stepName}</td>
               <td className="px-2 py-2.5">{item.doerName || <span className="text-muted-foreground">Not assigned</span>}</td>
               <td className="px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.started_at)}</td>
