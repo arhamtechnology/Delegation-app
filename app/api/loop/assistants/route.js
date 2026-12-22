@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { createSupabaseAdminClient, getBearerToken } from '../../../../lib/supabase-server';
+import { getFmsWork } from '../../../../modules/fms/fms-data';
 import { processIncomingMessage } from '../../../../modules/whatsapp/process';
 import { deliveredReportPages, fetchErpReport } from '../../../../modules/whatsapp/erp-reports.mjs';
 
@@ -57,15 +58,17 @@ export async function POST(request) {
     wa_message_id: `${chatId}:${messageId}`, chat_id: chatId, sender: userId, direction: 'in',
   });
   if (claim.error) return fail(claim.error.code === '23505' ? 409 : 503);
+  let document;
+  const onDocument = (file) => { document = file; };
+  const answer = (messages) => Response.json(document ? { messages: [document.caption], pdf: document.pdf, fileName: document.fileName } : { messages });
   if (assistant === 'production-master') {
-    let document;
-    const messages = await fetchErpReport({ chatId: recipient, text, loopThread: chatId, onDocument: file => { document = file; } });
-    return Response.json(document ? { messages: [document.caption], pdf: document.pdf, fileName: document.fileName } : { messages });
+    const messages = await fetchErpReport({ chatId: recipient, text, loopThread: chatId, onDocument });
+    return answer(messages);
   }
   const messages = [];
-  await processIncomingMessage({ chatId, text, messageId, loop: {
-    admin, actor: { ...employee, chatId: recipient }, history,
+  await processIncomingMessage({ chatId, text, messageId, getFmsWork, loop: {
+    admin, actor: { ...employee, chatId: recipient }, history, onDocument,
     transport: { sendText: async (_, body) => { messages.push(body); }, transient: true },
   } });
-  return Response.json({ messages });
+  return answer(messages);
 }

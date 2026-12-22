@@ -18,10 +18,10 @@ const reportWord = /\b(report|summary|weekly|monthly|week|month|hafte|mahine)\b/
 // Task wording means this is a Delegation request, not a report request.
 const taskWord = /\b(task|assign|remind|create|add|due|tomorrow|delete|close|cancel)\b|#\d/;
 
-/** Short, whole-message requests only: a wrong forward costs more than one extra model call. */
+/** Deadlines live in the FMS, not in the ERP's stock and plan figures. Short, whole-message requests only: a wrong forward costs more than one extra model call. */
 export function isErpReportRequest(text) {
   const t = String(text || '').toLowerCase().replace(/[^a-z0-9\s#-]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!t || t.length > 300 || taskWord.test(t)) return false;
+  if (!t || t.length > 300 || taskWord.test(t) || /\b(fms|overdue|late|delayed)\b/.test(t)) return false;
   if (/\b[a-z]{2,6}-(pp|sf|rm)-\d+\b/.test(t) || /^erp\s/.test(t) || /\b(production|inventory|stock|raw materials?|bom|shortages?|what can we (make|manufacture)|kya bana sakte)\b/.test(t)) return true;
   if (/\b(?:can (?:we|i) (?:make|assemble|produce|manufacture)|can (?:be )?(?:made|assembled|produced|manufactured)|can .+ be (?:made|assembled|produced|manufactured)|\d+\s*(?:pcs?|pieces|units)\b.*(?:possible|feasible|ban sakte))\b/.test(t)) return true;
   // Models can start with a size, brand number or SKU. Leave bare quantities
@@ -43,6 +43,12 @@ export async function routesToErp(text, lastOutgoing) {
   if (!value || value.length > 160 || taskWord.test(value)) return false;
   const previous = await lastOutgoing();
   return previous?.sender === 'bot-erp' && Date.now() - Date.parse(previous.created_at) < 86400000;
+}
+
+/** Loop keeps no transcript in wa_messages: the client's last reply shows whether an ERP exchange is open. */
+export function lastLoopReply(history) {
+  const last = history.findLast((line) => line.direction === 'out');
+  return last && { sender: /(^Morning figures|\nStock as of )/.test(last.body) ? 'bot-erp' : 'bot', created_at: new Date().toISOString() };
 }
 
 export function needsVariantMatch(text) {

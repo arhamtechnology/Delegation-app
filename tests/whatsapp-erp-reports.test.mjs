@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deliveredReportPages, erpButtonText, fetchErpLockout, fetchErpReport, isErpReportRequest, routesToErp } from '../modules/whatsapp/erp-reports.mjs';
+import { deliveredReportPages, erpButtonText, fetchErpLockout, fetchErpReport, isErpReportRequest, lastLoopReply, routesToErp } from '../modules/whatsapp/erp-reports.mjs';
 
 test('erp reports 1: report requests are forwarded, task wording is not', () => {
   for (const text of ['check-in report', 'Checkin report yesterday', 'weekly sales report', 'sales report this month', 'monthly sales', 'attendance', 'reports', 'production plans', 'ERP TV-104', 'what can we make?', 'motor ka stock kitna hai?']) {
@@ -120,4 +120,15 @@ test('batch questions support sizes, numeric brands, quantity first and product 
     assert.equal(isErpReportRequest(text), true, text);
   }
   for (const text of ['500 pcs', 'for 500 pcs', 'Assign Vipul to assemble 500 pcs of ATPL-3400']) assert.equal(isErpReportRequest(text), false);
+});
+
+test('Loop: a follow-up goes to the ERP only when the last reply came from it', async () => {
+  const history = (body) => [{ direction: 'out', body: 'older' }, { direction: 'in', body: 'q' }, { direction: 'out', body }];
+  const route = (body) => routesToErp('white', async () => lastLoopReply(history(body)));
+  assert.equal(await route('No.\nStock as of 16/12/2026'), true);
+  assert.equal(await route('Morning figures · 10 Dec'), true);
+  assert.equal(await route('Which Vipul?'), false);
+  assert.equal(await routesToErp('white', async () => lastLoopReply([])), false);
+  for (const text of ['production fms', 'which production plans are late', 'overdue production plans']) assert.equal(isErpReportRequest(text), false, text);
+  assert.equal(isErpReportRequest('latest production plans'), true);
 });

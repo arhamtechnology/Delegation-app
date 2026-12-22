@@ -1,5 +1,5 @@
 import { formatChecklistDueAt } from '../checklists/checklist-time.js';
-import { fmsItemLabel, fmsRefLabel } from '../work-model/fms-flows.mjs';
+import { fmsFlowTitle, fmsItemLabel, fmsRefLabel } from '../work-model/fms-flows.mjs';
 
 // FMS (flow monitoring) rules and wording. Pure: fms-run.js does the I/O.
 export const stepCodes = new Set([
@@ -156,4 +156,42 @@ export function buildFmsMessages(alerts, eaChats, directorChats, flowTitle = 'FM
       return `${headers[stage].replace('{flow}', flowTitle)}\n\n${shown.join('\n\n')}`;
     }).join('\n\n'),
   }));
+}
+
+const maxFmsRows = 15;
+const searchable = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * FMS work as assistant text. `boards` are { process, items } with items from loadFmsBoard.
+ * summary: open and overdue counts per flow and step. find: the matching rows, most overdue first.
+ */
+export function formatFmsWork(boards, { action, text, person, status = 'open' } = {}) {
+  const words = searchable(text).split(' ').filter(Boolean);
+  const wanted = (item) => {
+    if (person && item.doerName !== person) return false;
+    const fields = searchable([item.order_no, item.customer, item.ref, item.stepName].join(' '));
+    if (!words.every((word) => fields.includes(word))) return false;
+    if (status === 'all') return true;
+    if (status === 'open') return !item.done_at;
+    return status === 'done' ? Boolean(item.done_at) : item.status === status;
+  };
+  const flows = boards.map(({ process, items }) => ({ process, items: items.filter(wanted) })).filter((flow) => flow.items.length);
+  const about = [status === 'all' ? '' : status === 'done' ? 'done in the last 7 days' : status, person, text && `"${text}"`].filter(Boolean).join(' · ');
+  if (!flows.length) return `📦 FMS${about ? ` · ${about}` : ''}\nNo matching work.`;
+  const overdue = (items) => items.filter((item) => item.status === 'overdue').length;
+  const count = (items) => `${items.length}${overdue(items) ? ` (${overdue(items)} overdue)` : ''}`;
+  if (action === 'summary') {
+    return [`📦 FMS · ${about || 'all'}`, ...flows.map(({ process, items }) => {
+      const steps = Map.groupBy([...items].sort((left, right) => left.seq - right.seq), (item) => item.stepName);
+      return [`*${fmsFlowTitle(process)}: ${count(items)}*`, ...[...steps].map(([name, rows]) => `• ${name}: ${count(rows)}`)].join('\n');
+    })].join('\n\n');
+  }
+  const rows = flows.flatMap((flow) => flow.items).sort((left, right) => Boolean(left.done_at) - Boolean(right.done_at) || Date.parse(left.due_at) - Date.parse(right.due_at));
+  const lines = rows.slice(0, maxFmsRows).map((item) => {
+    const refLabel = fmsRefLabel(item.process, item.step);
+    const when = item.done_at ? `done ${formatChecklistDueAt(item.done_at)}${item.status === 'late' ? ' (late)' : ''}` : `${item.status}, due ${formatChecklistDueAt(item.due_at)}`;
+    return `• ${[item.order_no, item.customer].filter(Boolean).join(' · ')} — ${item.stepName}: ${when} · ${item.doerName || 'no doer set'}${refLabel && item.ref ? ` · ${refLabel} ${item.ref}` : ''}`;
+  });
+  const more = rows.length > lines.length ? `\n\n+${rows.length - lines.length} more. Name a flow, step, customer or person to narrow it down.` : '';
+  return `📦 FMS${about ? ` · ${about}` : ''}\n${count(rows)} ${rows.length === 1 ? 'step' : 'steps'}\n\n${lines.join('\n')}${more}`;
 }

@@ -48,6 +48,7 @@ const handlers = {
     template_delete: () => proposals.proposeTemplateDelete(ctx, input),
   })[input.action](),
   reports: (input, ctx) => runReport(input, ctx),
+  fms: async (input, ctx) => direct(await ctx.getFmsWork(ctx.admin, ctx.assignees, input)),
   leave: (input, ctx) => ({
     list: () => reads.listLeaves(ctx.admin, ctx.assignees, { assignee: input.assignee }),
     add: () => proposals.proposeLeave(ctx, input, true),

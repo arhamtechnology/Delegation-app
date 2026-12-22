@@ -6,7 +6,7 @@ import { runAgent } from './agent';
 import { parseCommand } from './commands.mjs';
 import { getPersonFullReport } from './reads';
 import { runCommand } from './run-command';
-import { fetchErpLockout, fetchErpReport, needsVariantMatch, routesToErp } from './erp-reports.mjs';
+import { fetchErpLockout, fetchErpReport, lastLoopReply, needsVariantMatch, routesToErp } from './erp-reports.mjs';
 import { getTransport } from './transport';
 
 const pendingTtlMs = 10 * 60 * 1000;
@@ -65,10 +65,11 @@ async function loadActor(admin, chatId) {
     if (error) throw error;
     actor = data;
   }
+  if (!actor) return null;
   const isEaOrManager = canManageWork(actor.role);
   const isEaRavi = actor.role === 'ea_ravi';
   const isEaPallavi = actor.role === 'ea_pallavi';
-  return actor?.active === true && actor.auth_user_id && (isEaOrManager || isEaRavi || isEaPallavi) ? { ...actor, chatId } : null;
+  return actor.active === true && actor.auth_user_id && (isEaOrManager || isEaRavi || isEaPallavi) ? { ...actor, chatId } : null;
 }
 
 async function loadHistory(admin, chatId, excludeId) {
@@ -113,7 +114,8 @@ async function settlePending(admin, pendingId, status) {
   return data;
 }
 
-export async function processIncomingMessage({ chatId, text, messageId, loop }) {
+// getFmsWork comes from the route: the fms module already depends on this one.
+export async function processIncomingMessage({ chatId, text, messageId, loop, getFmsWork }) {
   const transport = loop?.transport ?? getTransport();
   try {
     const admin = loop?.admin ?? createSupabaseAdminClient();
@@ -157,15 +159,18 @@ export async function processIncomingMessage({ chatId, text, messageId, loop }) 
     }
 
     // ERP reports (check-in, weekly / monthly sales) live in the ERP: forward, then relay its answer.
-    if (!loop && await routesToErp(text, async () => {
+    if (await routesToErp(text, async () => {
+      if (loop) return lastLoopReply(loop.history);
       const { data, error } = await admin.from('wa_messages').select('sender,created_at')
         .eq('chat_id', chatId).eq('direction', 'out').order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
       return data;
     })) {
-      const messages = await fetchErpReport({ chatId, text, variantOnly: needsVariantMatch(text),
+      const messages = await fetchErpReport({ text, variantOnly: needsVariantMatch(text),
+        // The ERP only knows Loop's Production Master thread, so both assistants share its product memory.
+        ...(loop ? { chatId: actor.chatId, loopThread: chatId.replace(/[^:]+$/, 'production-master') } : { chatId }),
         // ERP already sent the document. Remember the caption for quantity/variant replies.
-        onDocument: ({ caption }) => logReply(admin, chatId, caption, undefined, caption.includes('Stock as of') ? 'bot-erp' : 'bot'),
+        onDocument: (file) => loop ? loop.onDocument(file) : logReply(admin, chatId, file.caption, undefined, file.caption.includes('Stock as of') ? 'bot-erp' : 'bot'),
       });
       if (messages) {
         for (const message of messages) await reply(admin, transport, chatId, message, undefined, /\nStock as of /.test(message) ? 'bot-erp' : 'bot');
@@ -191,7 +196,7 @@ export async function processIncomingMessage({ chatId, text, messageId, loop }) 
       if (!proposals.length) return await replyWithOffers(admin, transport, chatId, actor, pending, result, offers);
     } else {
       const history = loop?.history ?? await loadHistory(admin, chatId, messageId);
-      const agent = await runAgent({ text, admin, actor, assignees, history, now: new Date() });
+      const agent = await runAgent({ text, admin, actor, assignees, history, now: new Date(), getFmsWork });
       usage = agent.usage;
       if (agent.directReply) return await replyWithOffers(admin, transport, chatId, actor, pending, agent.directReply, agent.proposals.length ? [] : agent.offers, usage);
       if (!agent.proposals.length) return await reply(admin, transport, chatId, agent.reply || 'Sorry, I could not understand that. Please rephrase.', usage);

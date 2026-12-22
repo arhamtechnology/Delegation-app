@@ -13,8 +13,8 @@ test('wa prompt 1: the cached part has no date, names or history', () => {
   assert.match(context, /2026-10-27/);
 });
 
-test('wa prompt 2: five grouped tools; the cache marker sits on the static system block, after the tools', () => {
-  assert.deepEqual(toolDefinitions.map((tool) => tool.name), ['tasks', 'task_change', 'checklist', 'reports', 'leave']);
+test('wa prompt 2: six grouped tools; the cache marker sits on the static system block, after the tools', () => {
+  assert.deepEqual(toolDefinitions.map((tool) => tool.name), ['tasks', 'task_change', 'checklist', 'reports', 'fms', 'leave']);
   assert.ok(toolDefinitions.every((tool) => !tool.cache_control));
   const system = buildSystem('today is X');
   assert.equal(system.length, 2);

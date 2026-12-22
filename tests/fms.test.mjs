@@ -142,3 +142,21 @@ test('a follow-up scheduled for a later day waits for that day', async () => {
   assert.equal(isScheduledLater({ due_at: '2026-12-08T04:30:00.000Z', done_at: '2026-12-04T05:00:00.000Z' }, today), false); // done early today shows as done
   assert.equal(isScheduledLater({ due_at: null, started_at: '2026-12-04T04:00:00.000Z' }, today), false); // order steps: due from start + ETA
 });
+
+test('assistant FMS answers count, filter and order work', async () => {
+  const { formatFmsWork } = await import('../modules/fms/fms.mjs');
+  const item = (order_no, extra) => ({ process: 'sales_order', step: 'dispatch', stepName: 'Dispatch', seq: 2, order_no, customer: 'Ganpati Electricals', ref: null, done_at: null, doerName: 'Gulshan Joshi', due_at: '2026-12-22T07:49:00Z', status: 'overdue', ...extra });
+  const boards = [{ process: 'sales_order', items: [
+    item('OD-113'), item('OD-112', { due_at: '2026-12-21T07:49:00Z' }),
+    item('OD-114', { status: 'pending', step: 'approval', stepName: 'Order approval', seq: 1, doerName: null }),
+    item('OD-100', { status: 'late', done_at: '2026-12-22T07:50:00Z' }),
+  ] }, { process: 'purchase', items: [] }];
+  const summary = formatFmsWork(boards, { action: 'summary' });
+  assert.match(summary, /Order FMS: 3 \(2 overdue\)\*\n• Order approval: 1\n• Dispatch: 2 \(2 overdue\)/);
+  assert.doesNotMatch(summary, /Purchase/);
+  const overdue = formatFmsWork(boards, { action: 'find', status: 'overdue', person: 'Gulshan Joshi' });
+  assert.ok(overdue.indexOf('OD-112') < overdue.indexOf('OD-113'), 'oldest due first');
+  assert.doesNotMatch(overdue, /OD-114|OD-100/);
+  assert.match(formatFmsWork(boards, { action: 'find', text: 'od 100', status: 'all' }), /OD-100 .* \(late\)/);
+  assert.match(formatFmsWork(boards, { action: 'find', text: 'OD-999', status: 'all' }), /No matching work/);
+});

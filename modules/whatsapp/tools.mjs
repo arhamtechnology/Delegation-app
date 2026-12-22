@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getWorkspaceDate } from '../../lib/business-time.js';
+import { fmsFlows } from '../work-model/fms-flows.mjs';
 
 // Tool schemas and prompts for the WhatsApp agent. The tool list and static prompt are frozen
 // (no dates, names or history) so prompt caching can reuse them across messages.
@@ -58,6 +59,13 @@ const fields = {
     assignee: name,
     period: z.enum(['today', 'this_week', 'this_month', 'last_month']),
   },
+  fms: {
+    action: z.enum(['summary', 'find']),
+    flow: z.enum(Object.keys(fmsFlows)).describe('omit for all flows'),
+    text: z.string().max(100).describe('order/job card/plan number, customer, technician or step words'),
+    assignee: name,
+    status: z.enum(['open', 'overdue', 'done', 'all']).describe('open = pending, overdue included; done = finished in the last 7 days'),
+  },
   leave: {
     action: z.enum(['list', 'add', 'remove', 'holiday_add', 'holiday_remove']),
     assignee: name,
@@ -72,6 +80,7 @@ const descriptions = {
   task_change: 'PROPOSE a task change; user confirms after. delete = permanent delete.',
   checklist: 'Checklist items C<n> and recurring tasks R<n>: read, or PROPOSE done/reopen/remark/template changes.',
   reports: "Ready reports sent as-is: dashboard (today's totals, per person, tasks assigned today; set assignee for one person), updates (daily), mis (per-employee over a period), followup.",
+  fms: 'ERP work steps, sent as-is: order (approval, dispatch, invoice, transport), tollfree (service job cards), leads (follow-up calls), purchase (PO, GRN), production (plans). summary = counts per step; find = the rows. For one order or job card use find with its number and status all.',
   leave: 'List leaves/holidays, or PROPOSE adding/removing them.',
 };
 
@@ -140,7 +149,8 @@ export const staticSystemPrompt = [
   'Anything that changes data only PROPOSES: the app lists the proposals and asks the user to reply 1 to confirm or 2 to cancel. Never say a change is done and never repeat the proposal text.',
   'Word mapping: remove/delete/hata do = task_change delete (permanent). cancel = cancel. done/complete/ho gaya = task_change status closed for #N, checklist done for C<n>. ETA or deadline = due date/time. "Follow up on #N" = tasks get (latest remarks), or add a remark if asked.',
   'Questions about overdue or pending work ("overdue", "what is pending", "Varun pending") use tasks today: leave assignee empty for the whole team, set it only when a person is named. "My" tasks means the tasks the user delegated, so use the team view.',
-  'Results of reports are sent to the user as they are, so do not retype them. Quote numbers from tool output and never calculate them.',
+  'Customer orders, dispatch, invoices, transport, toll-free job cards, technicians, lead calls, purchase orders, GRN and production plan deadlines are FMS work, not tasks: use fms.',
+  'Results of reports and fms are sent to the user as they are, so do not retype them. Quote numbers from tool output and never calculate them.',
   'Priority is normal, high or critical; urgent, ASAP or turant = critical. Convert relative dates (today, kal, parso, Friday) to YYYY-MM-DD in India time. Weekdays: Sun=0 to Sat=6.',
   'When a first name matches multiple employees, list the matching names with departments and ask which one. Never guess a surname. A new task needs whom to assign, title, ETA (date and time) and whether proof is mandatory or optional. Ask for every missing one in a single short message (e.g. "Kisko assign karna hai, title, ETA (date + time), aur proof mandatory hai ya optional?"); never invent them or assume the proof choice, and use earlier messages for parts already given.',
   'Proof: mandatory/compulsory/zaroori/required = proof_required true; optional/not needed/zaroori nahi = false. A mandatory task cannot be completed until a screenshot is added in the app. The proof choice of an existing task can be changed with task_change update.',
@@ -174,8 +184,9 @@ export function conversationMessages(history, text) {
 /** The part of the prompt that changes per message; sent after the cached prefix. */
 export function buildDynamicContext({ actor, assigneeNames, now }) {
   const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'long' }).format(now);
+  const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }).format(now);
   return [
-    `Today is ${weekday}, ${getWorkspaceDate(now)} (India time). User: ${actor.name} (${roleLabels[actor.role] || actor.role}).`,
+    `Today is ${weekday}, ${getWorkspaceDate(now)}, ${clock} (India time). User: ${actor.name} (${roleLabels[actor.role] || actor.role}).`,
     `Employees: ${assigneeNames.join(', ') || 'none'}`,
   ].filter(Boolean).join('\n');
 }

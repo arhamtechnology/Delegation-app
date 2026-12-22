@@ -1,7 +1,9 @@
 import { canManageWork, canViewFms } from '../identity/roles.mjs';
 import { done, fail } from '../../lib/actor';
 import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
-import { doerOf, dueAt, itemStatus } from './fms.mjs';
+import { fmsFlows } from '../work-model/fms-flows.mjs';
+import { resolveAssigneeName } from '../whatsapp/format.mjs';
+import { doerOf, dueAt, formatFmsWork, itemStatus } from './fms.mjs';
 
 const itemSelect = 'key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at';
 const recentMs = 7 * 24 * 60 * 60000;
@@ -25,6 +27,15 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
     return [{ ...item, stepName: step.name, seq: step.seq, doerName: names.get(doerOf(item, step)) || step.doerName, due_at: dueAt(item, step), status: itemStatus(item, step, now) }];
   });
   return { steps: stepRows, employees: employees.data, items: await attachEtaFollowUps(admin, items, (item) => item.key), loadedAt: now.toISOString() };
+}
+
+/** The assistant's FMS answer: one flow or all of them, optionally for one doer. */
+export async function getFmsWork(admin, assignees, { action, flow, text, assignee, status }) {
+  const resolved = assignee ? resolveAssigneeName(assignee, assignees) : {};
+  if (resolved.error) return resolved.error;
+  const flows = flow ? [fmsFlows[flow]] : Object.values(fmsFlows);
+  const boards = await Promise.all(flows.map(async ({ process }) => ({ process, items: (await loadFmsBoard(admin, process)).items })));
+  return formatFmsWork(boards, { action, text, person: resolved.employee?.name, status });
 }
 
 /** Change a step's doer and ETA. Applies to open work at once: due times are worked out from the step. */

@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { after } from 'next/server';
 import { createSupabaseAdminClient } from '../../../../lib/supabase-server';
+import { getFmsWork } from '../../../../modules/fms/fms-data';
 import { processIncomingMessage } from '../../../../modules/whatsapp/process';
 
 import { erpButtonText } from '../../../../modules/whatsapp/erp-reports.mjs';
@@ -65,7 +66,7 @@ export async function POST(request) {
       .single();
     if (error?.code === '23505') return ok();
     if (error) throw error;
-    after(() => processIncomingMessage({ chatId, text, messageId: row.id }));
+    after(() => processIncomingMessage({ chatId, text, messageId: row.id, getFmsWork }));
   } catch (error) {
     console.error('WhatsApp webhook failed.', { code: error?.code, message: error?.message });
   }
