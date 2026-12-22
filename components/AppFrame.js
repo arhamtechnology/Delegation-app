@@ -25,6 +25,8 @@ const managerNavItems = [
   { href: '/fms/order', label: 'Order FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/tollfree', label: 'Toll-Free FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/leads', label: 'Leads FMS', icon: 'activity', section: 'FMS' },
+  { href: '/fms/purchase', label: 'Purchase FMS', icon: 'activity', section: 'FMS' },
+  { href: '/fms/production', label: 'Production FMS', icon: 'activity', section: 'FMS' },
   { href: '/calendar', label: 'Calendar', icon: 'calendar', section: 'Manage' },
   { href: '/employees', label: 'Employees', icon: 'users', section: 'Manage' },
   { href: '/mis', label: 'MIS', icon: 'chart', section: 'Manage' },

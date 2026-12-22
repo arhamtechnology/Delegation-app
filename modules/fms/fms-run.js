@@ -14,11 +14,20 @@ async function loadSteps(admin, code) {
   return new Map(data.map((step) => [step.code, { ...step, doerName: step.doer?.name || null }]));
 }
 
+// The ERP shares this database, so newer flows read their feed function directly.
+async function loadDatabaseFeed(admin, feed, from, since) {
+  const { data, error } = await admin.rpc(feed, { p_from: from, p_since: since });
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error(`${feed} returned no steps.`);
+  return data;
+}
+
 /** Pull the ERP feed into fms_items. The ERP is the source of truth, so every row is overwritten. */
 export async function syncFmsFeed(admin, flow, now, fetchImpl = fetch) {
   const from = flow.live_from;
   const since = new Date(now.getTime() - feedLookbackMs).toISOString();
-  const rows = await fetchFmsFeed({ from, since, process: flow.code }, fetchImpl);
+  const feed = fmsFlowOf(flow.code)?.feed;
+  const rows = feed ? await loadDatabaseFeed(admin, feed, from, since) : await fetchFmsFeed({ from, since, process: flow.code }, fetchImpl);
   if (!rows) return { skipped: 'ERP_FMS_URL or ERP_FORWARD_SECRET is not set' };
   const syncedAt = now.toISOString();
   // Rows naming a doer (lead follow-ups: the lead's BDM) are matched to an active employee.

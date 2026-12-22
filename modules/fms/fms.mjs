@@ -6,6 +6,8 @@ export const stepCodes = new Set([
   'approval', 'dispatch', 'invoice', 'transport',
   'assign', 'parts', 'resolution_inhouse', 'resolution_outstate', 'resolution_outsource', 'cust_call', 'return_inhouse', 'return_outside', 'claim', 'payment',
   'follow_up',
+  'po', 'po_partial', 'grn', 'grn_partial',
+  'plan_fan', 'plan_tv', 'plan_ac', 'plan_tpw',
 ]);
 export const feedLookbackMs = 3 * 24 * 60 * 60000;
 export const assignedLookbackMs = 30 * 60000;

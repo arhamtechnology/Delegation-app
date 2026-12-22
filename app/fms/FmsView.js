@@ -118,7 +118,7 @@ export default function FmsView({ flow, initialData }) {
 
       <Surface>
         <InlineError message={error} onRetry={load} />
-        <Toolbar search={<ToolbarSearch value={search} onChange={setSearch} placeholder="Search order, customer, invoice" />}>
+        <Toolbar search={<ToolbarSearch value={search} onChange={setSearch} placeholder={`Search ${fmsItemLabel(flow.process).toLowerCase()}, details`} />}>
           <FilterSelect label="Show" value={view} onChange={setView}><option value="open">Open</option><option value="overdue">Overdue</option><option value="done">Done (7 days)</option></FilterSelect>
           <FilterSelect label="Step" value={step} onChange={setStep}><option value="all">All steps</option>{data.steps.map((row) => <option key={row.code} value={row.code}>{row.name}</option>)}</FilterSelect>
         </Toolbar>

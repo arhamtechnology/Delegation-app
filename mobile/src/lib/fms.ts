@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 // Mirrors the web's fmsFlowTitle (modules/work-model/fms-flows.mjs).
-const flowTitles: Record<string, string> = { sales_order: 'Order FMS', service_tollfree: 'Toll-Free FMS', lead_follow_up: 'Leads FMS' };
+const flowTitles: Record<string, string> = { sales_order: 'Order FMS', service_tollfree: 'Toll-Free FMS', lead_follow_up: 'Leads FMS', purchase: 'Purchase FMS', production: 'Production FMS' };
 
 export interface FmsWorkItem {
   id: string;
@@ -35,7 +35,8 @@ export async function getFmsWorkItems(employeeId: string): Promise<FmsWorkItem[]
     const step = byKey.get(`${item.process}|${item.step}`);
     // An item's own doer (lead follow-ups: the BDM) wins over the step's.
     if (!step || (item.doer_id || step.doer_id) !== employeeId) return [];
-    if (!item.done_at && item.due_at && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(item.due_at)) > today) return [];
+    // A production plan's due time is a deadline: it shows before that day.
+    if (!item.done_at && item.due_at && item.process !== 'production' && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(item.due_at)) > today) return [];
     return [{
       id: item.key,
       kind: 'fms' as const,

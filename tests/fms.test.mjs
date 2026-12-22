@@ -112,6 +112,26 @@ test('fms 6: lead follow-ups carry their own due time and doer (the BDM, matched
   assert.deepEqual(planFmsReminders([{ ...row, doer_id: null }], leadSteps, minus(4)), []);
 });
 
+test('fms 7: purchase and production rows come from the shared database feed and show before their deadline', async () => {
+  const { fmsFlows, isScheduledLater } = await import('../modules/work-model/fms-flows.mjs');
+  const row = (step, process) => feedRowToItem({ key: `k:${step}`, step, order_id: 'x1', order_no: 'N-1', started_at: start }, process, start);
+  for (const step of ['po', 'po_partial', 'grn', 'grn_partial']) assert.equal(row(step, 'purchase').process, 'purchase');
+  for (const step of ['plan_fan', 'plan_tv', 'plan_ac', 'plan_tpw']) assert.equal(row(step, 'production').process, 'production');
+  assert.equal(fmsFlows.purchase.feed, 'fms_purchase_feed');
+  assert.equal(fmsFlows.production.feed, 'fms_production_feed');
+
+  // 24 h for the PO, 7 days for the GRN, from the feed's start time.
+  assert.equal(itemStatus(row('po', 'purchase'), { eta_minutes: 1440 }, at(1441)), 'overdue');
+  assert.equal(itemStatus(row('grn', 'purchase'), { eta_minutes: 10080 }, at(10079)), 'pending');
+
+  const plan = { process: 'production', due_at: '2026-12-25T12:30:00.000Z' };
+  assert.equal(isScheduledLater(plan, '2026-12-22'), false);
+  assert.equal(isScheduledLater({ ...plan, process: 'lead_follow_up' }, '2026-12-22'), true);
+
+  const [message] = buildFmsMessages(planFmsAlerts([{ ...row('grn', 'purchase'), ref: 'IND/1' }], new Map([['grn', { name: 'GRN pending', eta_minutes: 10080, doer_id: null }]]), at(1)), ['92222@c.us'], [], 'Purchase FMS', 'purchase');
+  assert.match(message.text, /Step: GRN pending\nDocument: N-1\nIndent: IND\/1/);
+});
+
 test('a follow-up scheduled for a later day waits for that day', async () => {
   const { isScheduledLater } = await import('../modules/work-model/fms-flows.mjs');
   const today = '2026-12-04';

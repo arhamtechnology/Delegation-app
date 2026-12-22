@@ -2,6 +2,7 @@ import { getWorkspaceDate } from '../../lib/business-time.js';
 
 // FMS flows, one per ERP cycle. Each shows as an item under FMS in the sidebar at /fms/<slug>.
 // Add a flow: a row in fms_processes with its steps, an ERP feed, then an entry here and in the sidebar.
+// feed: the ERP function in the shared database that lists the flow's rows; without one the rows come over HTTP from fms-feed.
 // itemLabel names what one row tracks; ref (an ERP value per step) is shown as "<refLabel> <ref>".
 export const fmsFlows = {
   order: {
@@ -28,6 +29,24 @@ export const fmsFlows = {
     perItem: true,
     whatsapp: false,
   },
+  purchase: {
+    process: 'purchase',
+    title: 'Purchase FMS',
+    description: 'ERP purchases: a PO for every indent within 24 hours, then the GRN against that PO within 7 days.',
+    itemLabel: 'Document',
+    refLabels: { po: 'Indent by', po_partial: 'Indent by', grn: 'Indent', grn_partial: 'Indent' },
+    feed: 'fms_purchase_feed',
+  },
+  production: {
+    process: 'production',
+    title: 'Production FMS',
+    description: 'Pending ERP production plans with the person responsible for each section, due at 6 PM on the plan\'s target date.',
+    itemLabel: 'Plan',
+    refLabel: 'Planned by',
+    feed: 'fms_production_feed',
+    // due_at is a deadline: the plan is worked on before that day.
+    dueIsDeadline: true,
+  },
 };
 
 const flowOf = (process) => Object.values(fmsFlows).find((flow) => flow.process === process);
@@ -50,7 +69,8 @@ export function fmsRefLabel(process, step) {
 
 /**
  * True for open work the ERP scheduled for a later day (a lead follow-up the BDM set for a future date):
- * it belongs on that day's dashboard, not today's. Steps without their own due time are actionable now.
+ * it belongs on that day's dashboard, not today's. Steps without their own due time, and flows whose due time
+ * is a deadline (production plans), are actionable now.
  * @param {string} today workspace date, YYYY-MM-DD
  */
-export const isScheduledLater = (item, today) => !item.done_at && Boolean(item.due_at) && getWorkspaceDate(new Date(item.due_at)) > today;
+export const isScheduledLater = (item, today) => !item.done_at && Boolean(item.due_at) && !flowOf(item.process)?.dueIsDeadline && getWorkspaceDate(new Date(item.due_at)) > today;
