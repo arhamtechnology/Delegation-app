@@ -28,3 +28,11 @@ test('wa permissions 4: permanent deletes say so in the label', () => {
   assert.equal(deleteTaskLabel({ short_code: 12, title: 'GST filing' }), 'PERMANENT DELETE "GST filing" (cannot be undone)');
   assert.equal(deleteTemplateLabel({ short_code: 7, task: 'Petty cash' }), 'PERMANENT DELETE recurring task "Petty cash" and its generated checklist items (cannot be undone)');
 });
+
+test('the assignee query only names roles the database enum has', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../modules/whatsapp/common.js', import.meta.url), 'utf8');
+  const [, roles] = source.match(/\.not\('role', 'in', '\(([^)]*)\)'\)/);
+  // The live app_role enum has no ea_ravi or ea_pallavi; naming one fails every assistant request.
+  assert.deepEqual(roles.replaceAll('"', '').split(','), ['super_admin', 'assigner', 'ea']);
+});

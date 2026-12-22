@@ -16,7 +16,8 @@ export async function loadAssignees(admin) {
     .from('employees')
     .select('id,name,role,active,email,department:departments(name)')
     .eq('active', true)
-    .not('role', 'in', '("super_admin","assigner","ea","ea_ravi","ea_pallavi")')
+    // Only roles in the database enum: ea_ravi and ea_pallavi are display roles and make Postgres reject the query.
+    .not('role', 'in', '("super_admin","assigner","ea")')
     .order('name');
   if (error) throw error;
   return (data || []).filter((employee) => employee.active === true && !canManageWork(employee.role) && !canViewChecklists(employee.role) && !canViewTasks(employee.role) && !canViewFms(employee.role))
