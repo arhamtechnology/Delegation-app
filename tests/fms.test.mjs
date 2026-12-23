@@ -75,7 +75,9 @@ test('fms 5: toll-free alerts name the job card and technician; the feed call na
   const call = { key: 'call:c1', step: 'cust_call', order_no: 'TF-12', customer: 'Ravi', ref: 'Ramesh', started_at: start };
   const [message] = buildFmsMessages(planFmsAlerts([call], tfSteps, at(1)), ['92222@c.us'], [], 'Toll-Free FMS', 'service_tollfree');
   assert.match(message.text, /🆕 Toll-Free FMS · New pending work\n\nStep: Customer call after resolution\nJob card: TF-12 · Ravi\nTechnician: Ramesh/);
-  assert.ok(feedRowToItem({ key: 'svc:1', step: 'resolution_outstate', order_id: 'c1', order_no: 'TF-12', started_at: start }, 'service_tollfree', start));
+  for (const step of ['resolution_inhouse', 'resolution_outsource', 'return', 'claim_inhouse', 'claim_outsource']) {
+    assert.ok(feedRowToItem({ key: 'svc:1', step, order_id: 'c1', order_no: 'TF-12', started_at: start }, 'service_tollfree', start), step);
+  }
   let body;
   await fetchFmsFeed({ from: start, since: start, process: 'service_tollfree' }, async (url, init) => {
     body = JSON.parse(init.body);

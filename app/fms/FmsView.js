@@ -33,15 +33,18 @@ async function api(method, body, process) {
 
 function StepRow({ step, employees, onSaved }) {
   const [doerId, setDoerId] = useState(step.doer_id || '');
-  const [hours, setHours] = useState(String(step.eta_minutes / 60));
+  // Minutes in the ETA's unit: whole days open as days, anything else as hours.
+  const [unit, setUnit] = useState(step.eta_minutes % 1440 === 0 ? 1440 : 60);
+  const [amount, setAmount] = useState(String(step.eta_minutes / unit));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const changed = doerId !== (step.doer_id || '') || Number(hours) * 60 !== step.eta_minutes;
+  const etaMinutes = Math.round(Number(amount) * unit);
+  const changed = doerId !== (step.doer_id || '') || etaMinutes !== step.eta_minutes;
   async function save() {
     setBusy(true);
     setError('');
     try {
-      await api('PATCH', { process: step.process, code: step.code, doer_id: doerId || null, eta_minutes: Math.round(Number(hours) * 60) });
+      await api('PATCH', { process: step.process, code: step.code, doer_id: doerId || null, eta_minutes: etaMinutes });
       await onSaved();
     } catch (saveError) {
       setError(saveError.message);
@@ -49,7 +52,7 @@ function StepRow({ step, employees, onSaved }) {
       setBusy(false);
     }
   }
-  return <div className="grid gap-2 border-b border-border px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_220px_140px_auto] sm:items-center">
+  return <div className="grid gap-2 border-b border-border px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_220px_190px_auto] sm:items-center">
     <span className="text-[14.5px] font-medium">{step.seq}. {step.name}</span>
     <label className="flex items-center gap-2 text-[14px]"><span className="text-muted-foreground sm:sr-only">Doer</span>
       <select className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[14px]" value={doerId} onChange={(event) => setDoerId(event.target.value)} aria-label={`Doer for ${step.name}`}>
@@ -57,10 +60,14 @@ function StepRow({ step, employees, onSaved }) {
         {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
       </select>
     </label>
-    <label className="flex items-center gap-2 text-[14px]"><span className="text-muted-foreground">ETA</span>
-      <input type="number" min="0.1" max="720" step="0.5" className="h-8 w-20 rounded-md border border-input bg-background px-2 text-[14px]" value={hours} onChange={(event) => setHours(event.target.value)} aria-label={`ETA hours for ${step.name}`} /><span className="text-muted-foreground">h</span>
-    </label>
-    <Button size="sm" className="h-8" disabled={!changed || busy || !(Number(hours) > 0)} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+    <div className="flex items-center gap-2 text-[14px]"><span className="text-muted-foreground">ETA</span>
+      <input type="number" min="0.1" max={43200 / unit} step="0.5" className="h-8 w-20 rounded-md border border-input bg-background px-2 text-[14px]" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label={`ETA for ${step.name}`} />
+      <select className="h-8 rounded-md border border-input bg-background px-2 text-[14px]" value={unit} onChange={(event) => setUnit(Number(event.target.value))} aria-label={`ETA unit for ${step.name}`}>
+        <option value={60}>hours</option>
+        <option value={1440}>days</option>
+      </select>
+    </div>
+    <Button size="sm" className="h-8" disabled={!changed || busy || !(etaMinutes > 0)} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
     {error && <p className="text-[13px] text-destructive sm:col-span-4" role="alert">{error}</p>}
   </div>;
 }
