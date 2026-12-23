@@ -71,7 +71,7 @@ export default function DashboardScreen() {
       const nowIso = new Date().toISOString();
       const openTasks = () => supabase.from('tasks').select('id', { count: 'exact', head: true })
         .eq('assignee_id', user.id).not('status', 'in', '(closed,not_required)').is('completed_at', null);
-      const [{ data: tasks }, pendingCount, overdueCount, doneTodayCount] = await Promise.all([
+      const [openList, pendingCount, overdueCount, doneTodayCount] = await Promise.all([
         supabase
           .from('tasks')
           .select(`
@@ -89,7 +89,8 @@ export default function DashboardScreen() {
         supabase.from('tasks').select('id', { count: 'exact', head: true })
           .eq('assignee_id', user.id).gte('completed_at', workspaceDayStartIso()),
       ]);
-      for (const result of [pendingCount, overdueCount, doneTodayCount]) if (result.error) console.error('Failed to count tasks:', result.error);
+      // Keep what is on screen when a refresh fails, instead of showing zeros and an empty list.
+      for (const result of [openList, pendingCount, overdueCount, doneTodayCount]) if (result.error) throw result.error;
 
       const pendingTasks = pendingCount.count ?? 0;
       const overdueTasks = overdueCount.count ?? 0;
@@ -103,7 +104,7 @@ export default function DashboardScreen() {
         .select('id', { count: 'exact', head: true })
         .eq('employee_id', user.id)
         .in('status', openChecklistStatuses);
-      if (checklistError) console.error('Failed to count checklists:', checklistError);
+      if (checklistError) throw checklistError;
 
       setStats({
         pendingTasks,
@@ -112,7 +113,7 @@ export default function DashboardScreen() {
         assignedChecklists: count ?? 0,
       });
 
-      setRecentTasks(tasks || []);
+      setRecentTasks(openList.data || []);
       setFmsWork(fmsItems);
     } catch (error) {
       console.error('Failed to load dashboard:', error);
@@ -287,7 +288,7 @@ export default function DashboardScreen() {
             onPress={() => router.navigate('/notifications')}
           />
           <QuickActionButton
-            icon="person"
+            icon="user"
             label="Profile"
             onPress={() => router.navigate('/more')}
           />

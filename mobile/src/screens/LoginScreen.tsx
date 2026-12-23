@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ActivityIndicator,
   Pressable,
@@ -44,6 +45,11 @@ export default function LoginScreen() {
     if (result.error) {
       setError(result.error);
     }
+  };
+
+  // The reset runs on the web app: its email link opens there too.
+  const openPasswordReset = () => {
+    Linking.openURL('https://task.arham.app/forgot-password').catch(() => setError('Could not open the browser. Go to task.arham.app/forgot-password.'));
   };
 
   if (!authLoading && (user || sessionRestoreFailed)) return <Redirect href="/" />;
@@ -96,7 +102,7 @@ export default function LoginScreen() {
               <View style={styles.field}>
                 <View style={styles.passwordLabelRow}>
                   <Label htmlFor="password">Password</Label>
-                  <Text style={styles.forgotPassword} onPress={() => {}}>
+                  <Text style={styles.forgotPassword} accessibilityRole="link" onPress={openPasswordReset}>
                     Forgot password?
                   </Text>
                 </View>

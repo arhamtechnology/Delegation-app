@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   ScrollView,
@@ -61,7 +62,8 @@ export default function NotificationsScreen() {
         query = query.is('read_at', null);
       }
 
-      const { data } = await query.limit(50);
+      const { data, error } = await query.limit(50);
+      if (error) throw error;
       setNotifications(data || []);
     } catch (error) {
       console.error('Failed to load notifications:', error);
@@ -89,22 +91,21 @@ export default function NotificationsScreen() {
   };
 
   const markAllAsRead = async () => {
-    const unreadIds = notifications.filter(n => !n.read_at).map(n => n.id);
-    if (!unreadIds.length) return;
-    
+    if (!user) return;
+
     try {
-      await supabase
+      // Every unread one, not only the 50 on screen: otherwise older ones take their place.
+      const { error } = await supabase
         .from('notifications')
         .update({ read_at: new Date().toISOString() })
-        .in('id', unreadIds);
-      
-      setNotifications(prev => prev.map(n => 
-        unreadIds.includes(n.id) ? { ...n, read_at: new Date().toISOString() } : n
-      ));
-      
+        .eq('recipient_employee_id', user.id)
+        .is('read_at', null);
+      if (error) throw error;
+
       eventEmitter.dispatchEvent(AppEvents.NOTIFICATIONS_CHANGED);
     } catch (error) {
       console.error('Failed to mark all as read:', error);
+      Alert.alert('Could not mark all as read', 'Check your connection and try again.');
     }
   };
 
