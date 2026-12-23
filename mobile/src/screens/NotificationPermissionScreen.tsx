@@ -179,8 +179,8 @@ export default function NotificationPermissionScreen() {
 
 const features = [
   {
-    title: 'Task ETA Reminders',
-    description: 'Get notified at 5:30 PM for tasks due today',
+    title: 'New Work',
+    description: 'Get notified when work is assigned to you',
     icon: 'clock',
   },
   {

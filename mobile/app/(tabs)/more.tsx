@@ -120,28 +120,26 @@ export default function MoreScreen({ navigation }: any) {
               <Icon name="clock" size={22} color={colors.warning} />
             </View>
             <View style={styles.settingText}>
-              <Text style={styles.settingTitle}>Task ETA Reminders</Text>
+              <Text style={styles.settingTitle}>Due Soon Reminders</Text>
               <Text style={styles.settingSubtitle}>
-                Get notified at 5:30 PM for tasks due today
+                Notified 5 minutes before work is due
               </Text>
             </View>
           </View>
-          <Icon name="chevronRight" size={20} color={colors.mutedForeground} />
         </View>
 
         <View style={styles.settingRow}>
           <View style={styles.settingLeft}>
             <View style={styles.settingIconWrapper}>
-              <Icon name="alert-circle" size={22} color={colors.destructive} />
+              <Icon name="warning" size={22} color={colors.destructive} />
             </View>
             <View style={styles.settingText}>
               <Text style={styles.settingTitle}>Overdue Alerts</Text>
               <Text style={styles.settingSubtitle}>
-                Notified 5 minutes after a task is past due
+                Notified 5 minutes after the due time, then every 10 minutes for up to 24 hours
               </Text>
             </View>
           </View>
-          <Icon name="chevronRight" size={20} color={colors.mutedForeground} />
         </View>
       </Card>
 
