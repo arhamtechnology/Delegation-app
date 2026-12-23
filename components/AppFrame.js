@@ -24,6 +24,7 @@ const managerNavItems = [
   { href: '/checklist', label: 'Checklist', icon: 'checkSquare', section: 'Workspace' },
   { href: '/fms/order', label: 'Order FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/tollfree', label: 'Toll-Free FMS', icon: 'activity', section: 'FMS' },
+  { href: '/fms/walkin', label: 'Walk-In FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/leads', label: 'Leads FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/purchase', label: 'Purchase FMS', icon: 'activity', section: 'FMS' },
   { href: '/fms/production', label: 'Production FMS', icon: 'activity', section: 'FMS' },

@@ -80,7 +80,7 @@ const descriptions = {
   task_change: 'PROPOSE a task change; user confirms after. delete = permanent delete.',
   checklist: 'Checklist items C<n> and recurring tasks R<n>: read, or PROPOSE done/reopen/remark/template changes.',
   reports: "Ready reports sent as-is: dashboard (today's totals, per person, tasks assigned today; set assignee for one person), updates (daily), mis (per-employee over a period), followup.",
-  fms: 'ERP work steps, sent as-is: order (approval, dispatch, invoice, transport), tollfree (service job cards), leads (follow-up calls), purchase (PO, GRN), production (plans). summary = counts per step; find = the rows. For one order or job card use find with its number and status all.',
+  fms: 'ERP work steps, sent as-is: order (approval, dispatch, invoice, transport), tollfree (service job cards), walkin (walk-in job cards), leads (follow-up calls), purchase (PO, GRN), production (plans). summary = counts per step; find = the rows. For one order or job card use find with its number and status all.',
   leave: 'List leaves/holidays, or PROPOSE adding/removing them.',
 };
 

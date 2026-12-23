@@ -19,6 +19,14 @@ export const fmsFlows = {
     itemLabel: 'Job card',
     refLabel: 'Technician',
   },
+  walkin: {
+    process: 'service_walkin',
+    title: 'Walk-In FMS',
+    description: 'Walk-in job cards from the ERP, made at the city office or the factory: factory receipt, technician, parts, resolution, dispatch, delivery and customer call, against each step\'s ETA.',
+    itemLabel: 'Job card',
+    refLabel: 'Made at',
+    feed: 'fms_walkin_feed',
+  },
   leads: {
     process: 'lead_follow_up',
     title: 'Leads FMS',

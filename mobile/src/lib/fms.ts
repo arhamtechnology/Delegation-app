@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 // Mirrors the web's fmsFlowTitle (modules/work-model/fms-flows.mjs).
-const flowTitles: Record<string, string> = { sales_order: 'Order FMS', service_tollfree: 'Toll-Free FMS', lead_follow_up: 'Leads FMS', purchase: 'Purchase FMS', production: 'Production FMS' };
+const flowTitles: Record<string, string> = { sales_order: 'Order FMS', service_tollfree: 'Toll-Free FMS', service_walkin: 'Walk-In FMS', lead_follow_up: 'Leads FMS', purchase: 'Purchase FMS', production: 'Production FMS' };
 
 export interface FmsWorkItem {
   id: string;
