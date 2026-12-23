@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import AppShell from '../../components/AppShell';
 import { Icon } from '../../components/Icons';
 import { FilterDate, FilterSelect, InlineError, ListEmpty, ListSkeleton, StatStrip, Surface, SurfaceHeader, Toolbar } from '../../components/Workflow';
@@ -11,12 +12,13 @@ import { getCurrentEmployee } from '../../modules/identity/auth';
 import { getChecklistTimeZone } from '../../modules/checklists/checklist-data';
 import { getWorkspaceDate } from '../../lib/business-time';
 import { isFreshRender } from '../../lib/render-freshness';
-import { loadMisData } from '../../modules/work/mis';
+import { loadMisData, loadMisFms } from '../../modules/work/mis';
 import { formatPeriod, getMisScore, getPeriodRange, getTrendBuckets, misPeriods, shiftPeriod } from '../../modules/work/mis-period.mjs';
 import { getWorkReport } from '../../modules/work/work-report';
 import { getWorkItemsPage } from '../../modules/work/work-list-query';
 import { getWorkItemStatus } from '../../modules/work-model/work-items.mjs';
 import { attachEtaFollowUps, followUpReportLimit, loadEtaFollowUpReport } from '../../modules/work-model/eta-follow-ups.mjs';
+import { fmsFlows } from '../../modules/work-model/fms-flows.mjs';
 import { supabaseBrowser } from '../../lib/supabase-browser';
 import { getPageCount, WORK_PAGE_SIZE } from '../../modules/work-model/work-list.mjs';
 
@@ -32,6 +34,7 @@ function formatDateTime(value, withTime = true) {
 }
 
 const kindLabels = { task: 'Task', checklist: 'Checklist', fms: 'FMS' };
+const fmsFlowLinks = new Map(Object.entries(fmsFlows).map(([slug, flow]) => [flow.process, { title: flow.title, href: `/fms/${slug}` }]));
 const outcomeLabels = { waiting: 'Waiting', missed: 'Follow-up ETA missed', kept: 'Done by follow-up ETA', late: 'Done after follow-up ETA', closed: 'Closed, not done' };
 
 function escapeCsv(value) {
@@ -112,6 +115,8 @@ export default function MisView({ initialData }) {
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState('');
   const [followUps, setFollowUps] = useState({ data: [], truncated: false, error: null, loading: true });
+  const [showFms, setShowFms] = useState(Boolean(initialData?.showFms));
+  const [fms, setFms] = useState({ data: [], error: null, loading: true });
   const { from, to } = getPeriodRange(mode, anchor, custom);
 
   const load = useCallback(async () => {
@@ -137,6 +142,7 @@ export default function MisView({ initialData }) {
       setEmployeeRows(response.data.employeeRows);
       setCounts(response.data.counts);
       setDaily(response.data.daily || []);
+      setShowFms(response.data.showFms);
       if (response.data.startedOn) setStartedOn(response.data.startedOn);
     } catch (loadError) {
       if (!controller.signal.aborted && reportRequestId.current === requestId) {
@@ -213,6 +219,18 @@ export default function MisView({ initialData }) {
     return () => controller.abort();
   }, [employeeFilter, from, to, workType]);
 
+  // FMS scores stay apart from the task and checklist scores, so the section hides when one of those is picked.
+  const fmsShown = showFms && workType === 'all';
+  useEffect(() => {
+    if (!fmsShown) return undefined;
+    const controller = new AbortController();
+    setFms({ data: [], error: null, loading: true });
+    loadMisFms({ from, to, employeeId: employeeFilter === 'all' ? null : employeeFilter, signal: controller.signal }).then((response) => {
+      if (!controller.signal.aborted) setFms({ ...response, loading: false });
+    });
+    return () => controller.abort();
+  }, [employeeFilter, from, to, fmsShown]);
+
   useEffect(() => { setDetailPage(0); }, [employeeFilter, from, to, workType]);
   useEffect(() => () => reportAbortRef.current?.abort(), []);
 
@@ -224,6 +242,7 @@ export default function MisView({ initialData }) {
   const buckets = getTrendBuckets(person ? personReport?.daily : daily, { from, to });
   const peopleRows = employeeRows.map((row) => ({ ...row, score: rowScore(row) }))
     .sort((left, right) => (right.score.notOnTimePercent ?? -1) - (left.score.notOnTimePercent ?? -1) || left.employee_name.localeCompare(right.employee_name));
+  const fmsRows = fmsShown ? fms.data.map((row) => ({ ...row, flow: fmsFlowLinks.get(row.process), score: getMisScore(row) })).filter((row) => row.flow) : [];
   const selectedName = employees.find((employee) => employee.id === employeeFilter)?.name || employeeRows.find((row) => row.employee_id === employeeFilter)?.employee_name || 'Selected person';
   const periodLabel = formatPeriod(mode, { from, to });
 
@@ -243,9 +262,11 @@ export default function MisView({ initialData }) {
         return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem), dueDate || workItem.due_date || '', dueTime, workItem.eta_revised ? 'Yes' : 'No', ...csvDateAndTime(workItem.eta_revised ? workItem.current_eta : null), completedDate, completedTime];
       })
       : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work, row.revised_tasks || 0]);
+    const fmsLines = fmsRows.length ? [[], ['FMS'], ['Flow', 'Step', 'Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)'],
+      ...fmsRows.map((row) => [row.flow.title, row.step_name, row.doer_name || 'Not assigned', row.score.planned, row.completed, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending])] : [];
     const followUpRows = followUps.data.flatMap((work) => work.changes.map((change) => [kindLabels[work.kind], work.employeeName || '', work.title, ...csvDateAndTime(work.originalEta), ...csvDateAndTime(change.follow_up_eta), change.remark || '', change.created_by_name || '', ...csvDateAndTime(change.created_at), outcomeLabels[work.outcome], ...csvDateAndTime(work.completedAt)]));
     const followUpLines = followUpRows.length ? [[], ['Follow-up ETAs'], ['Type', 'Employee', 'Work', 'Original Date', 'Original Time', 'Follow-up Date', 'Follow-up Time', 'Remarks', 'Followed up by', 'Followed up Date', 'Followed up Time', 'Result', 'Completed Date', 'Completed Time'], ...followUpRows] : [];
-    const csv = [[`MIS report: ${periodLabel}`], header, ...values, ...followUpLines].map((line) => line.map(escapeCsv).join(',')).join('\n');
+    const csv = [[`MIS report: ${periodLabel}`], header, ...values, ...fmsLines, ...followUpLines].map((line) => line.map(escapeCsv).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
@@ -256,7 +277,7 @@ export default function MisView({ initialData }) {
     URL.revokeObjectURL(url);
   }
 
-  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading || followUps.loading}><Icon name="download" size={15} />Export CSV</Button></>}>
+  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading || followUps.loading || (fmsShown && fms.loading)}><Icon name="download" size={15} />Export CSV</Button></>}>
     <div className="report-print-title">MIS REPORT</div>
     <div className="report-print-summary"><span>Period: {periodLabel}</span><span>Employee: {person ? selectedName : 'All employees'}</span><span>Work type: {workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}</span></div>
 
@@ -319,6 +340,26 @@ export default function MisView({ initialData }) {
         })}</ul>
       </> : <ListEmpty icon="chart" title="No report data" description="Scores appear once work is assigned in this period." />}
     </Surface>
+
+    {fmsShown && <Surface>
+      <SurfaceHeader title="FMS" description={`Steps due in ${periodLabel}, by flow and doer. Not part of the task and checklist scores above.`} actions={<Legend />} />
+      {fms.loading ? <ListSkeleton rows={4} /> : fms.error ? <InlineError message="The FMS scores could not be loaded." /> : fmsRows.length ? <div className="overflow-x-auto">
+        <table className="w-full min-w-[860px] text-left text-[14px]">
+          <thead className="border-b border-border text-[13px] text-muted-foreground"><tr>
+            <th className="px-4 py-2 font-medium">Step</th><th className="px-2 py-2 font-medium">Person</th><th className="px-2 py-2 text-right font-medium">Planned</th><th className="px-2 py-2 text-right font-medium">Not done</th><th className="px-2 py-2 text-right font-medium">Not done %</th><th className="px-2 py-2 text-right font-medium">Not on time %</th><th className="px-4 py-2 text-right font-medium">Upcoming</th>
+          </tr></thead>
+          <tbody>{fmsRows.map((row) => <tr key={`${row.process}|${row.step}|${row.doer_id}`} className="border-b border-border last:border-b-0">
+            <td className="px-4 py-2.5"><div className="font-medium">{row.step_name}</div><Link href={row.flow.href} className="text-[13px] text-muted-foreground hover:underline">{row.flow.title}</Link></td>
+            <td className="px-2 py-2.5">{row.doer_name || <span className="text-muted-foreground">Not assigned</span>}</td>
+            <td className="px-2 py-2.5 text-right tabular-nums">{row.score.planned}</td>
+            <td className={cn('px-2 py-2.5 text-right tabular-nums', row.score.notDone ? 'font-medium text-destructive' : 'text-muted-foreground')}>{row.score.notDone}</td>
+            <td className="px-2 py-2.5"><Meter value={row.score.notDonePercent} color={NOT_DONE} /></td>
+            <td className="px-2 py-2.5"><Meter value={row.score.notOnTimePercent} color={NOT_ON_TIME} /></td>
+            <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">{row.pending}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <ListEmpty icon="activity" title="No FMS steps due in this period" description="Pick another period or person." />}
+    </Surface>}
 
     <Surface>
       <SurfaceHeader title="Follow-up ETAs" description={`Tasks, checklists and FMS steps with an original ETA in ${periodLabel}. Scores above use the original ETA, not these.`} />
