@@ -10,6 +10,7 @@ export const stepCodes = new Set([
   'follow_up',
   'po', 'po_partial', 'grn', 'grn_partial',
   'plan_fan', 'plan_tv', 'plan_ac', 'plan_tpw',
+  'to_factory', 'at_factory', 'resolution', 'wdispatch', 'office', 'delivery', 'call_office', 'call_factory',
 ]);
 export const feedLookbackMs = 3 * 24 * 60 * 60000;
 export const assignedLookbackMs = 30 * 60000;

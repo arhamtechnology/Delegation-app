@@ -134,6 +134,15 @@ test('fms 7: purchase and production rows come from the shared database feed and
   assert.match(message.text, /Step: GRN pending\nDocument: N-1\nIndent: IND\/1/);
 });
 
+test('fms 8: walk-in job cards from both places come from the shared database feed', async () => {
+  const { fmsFlows } = await import('../modules/work-model/fms-flows.mjs');
+  assert.equal(fmsFlows.walkin.feed, 'fms_walkin_feed');
+  const row = (step) => feedRowToItem({ key: `svc:${step}`, step, order_id: 'c1', order_no: 'WAN-12', ref: 'City office · Ravi', started_at: start }, 'service_walkin', start);
+  for (const step of ['to_factory', 'at_factory', 'assign', 'parts', 'resolution', 'wdispatch', 'office', 'delivery', 'call_office', 'call_factory']) assert.equal(row(step)?.step, step);
+  const [message] = buildFmsMessages(planFmsAlerts([row('to_factory')], new Map([['to_factory', { name: 'Dispatch to factory', eta_minutes: 1440, doer_id: null }]]), at(1)), ['92222@c.us'], [], 'Walk-In FMS', 'service_walkin');
+  assert.match(message.text, /Step: Dispatch to factory\nJob card: WAN-12\nMade at: City office · Ravi/);
+});
+
 test('a follow-up scheduled for a later day waits for that day', async () => {
   const { isScheduledLater } = await import('../modules/work-model/fms-flows.mjs');
   const today = '2026-12-04';
