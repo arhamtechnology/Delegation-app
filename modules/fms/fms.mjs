@@ -4,7 +4,9 @@ import { fmsFlowTitle, fmsItemLabel, fmsRefLabel } from '../work-model/fms-flows
 // FMS (flow monitoring) rules and wording. Pure: fms-run.js does the I/O.
 export const stepCodes = new Set([
   'approval', 'dispatch', 'invoice', 'transport',
-  'assign', 'parts', 'resolution_inhouse', 'resolution_outstate', 'resolution_outsource', 'cust_call', 'return_inhouse', 'return_outside', 'claim', 'payment',
+  'assign', 'parts', 'resolution_inhouse', 'resolution_outsource', 'cust_call', 'return', 'claim_inhouse', 'claim_outsource', 'payment',
+  // Toll-free steps until ERP migration 20270531000800 is applied; remove after.
+  'resolution_outstate', 'return_inhouse', 'return_outside', 'claim',
   'follow_up',
   'po', 'po_partial', 'grn', 'grn_partial',
   'plan_fan', 'plan_tv', 'plan_ac', 'plan_tpw',
