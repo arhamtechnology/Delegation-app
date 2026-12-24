@@ -31,7 +31,7 @@ async function api(method, body, process) {
   return payload;
 }
 
-function StepRow({ step, employees, onSaved }) {
+function StepRow({ step, when, employees, onSaved }) {
   const [doerId, setDoerId] = useState(step.doer_id || '');
   // Minutes in the ETA's unit: whole days open as days, anything else as hours.
   const [unit, setUnit] = useState(step.eta_minutes % 1440 === 0 ? 1440 : 60);
@@ -60,13 +60,13 @@ function StepRow({ step, employees, onSaved }) {
         {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
       </select>
     </label>
-    <div className="flex items-center gap-2 text-[14px]"><span className="text-muted-foreground">ETA</span>
+    {when ? <div className="text-[14px]"><span className="text-muted-foreground">ETA</span> {when}</div> : <div className="flex items-center gap-2 text-[14px]"><span className="text-muted-foreground">ETA</span>
       <input type="number" min="0.1" max={43200 / unit} step="0.5" className="h-8 w-20 rounded-md border border-input bg-background px-2 text-[14px]" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label={`ETA for ${step.name}`} />
       <select className="h-8 rounded-md border border-input bg-background px-2 text-[14px]" value={unit} onChange={(event) => setUnit(Number(event.target.value))} aria-label={`ETA unit for ${step.name}`}>
         <option value={60}>hours</option>
         <option value={1440}>days</option>
       </select>
-    </div>
+    </div>}
     <Button size="sm" className="h-8" disabled={!changed || busy || !(etaMinutes > 0)} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
     {error && <p className="text-[13px] text-destructive sm:col-span-4" role="alert">{error}</p>}
   </div>;
@@ -120,7 +120,7 @@ export default function FmsView({ flow, initialData }) {
       {/* Lead follow-ups bring their own doer (the lead's BDM) and due time from the ERP: nothing to set here. */}
       {!flow.perItem && <Surface>
         <SurfaceHeader title="Steps and doers" description="Changes apply to open work at once. Doers see their steps on their dashboard. EAs get WhatsApp alerts for new work, 30 minutes before the ETA and when overdue; directors also hear 1 hour after the ETA." />
-        {data.steps.map((row) => <StepRow key={`${row.process}|${row.code}|${row.doer_id}|${row.eta_minutes}`} step={row} employees={data.employees} onSaved={load} />)}
+        {data.steps.map((row) => <StepRow key={`${row.process}|${row.code}|${row.doer_id}|${row.eta_minutes}`} step={row} when={flow.stepWhen?.[row.code]} employees={data.employees} onSaved={load} />)}
       </Surface>}
 
       <Surface>
