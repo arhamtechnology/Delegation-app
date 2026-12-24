@@ -14,6 +14,7 @@ import { openChecklistStatuses, workspaceDayStartIso } from '../lib/checklists';
 import { getFmsWorkItems, type FmsWorkItem } from '../lib/fms';
 import { notificationService } from '../lib/notifications';
 import { BrandLogo } from '../components/BrandLogo';
+import { FmsFollowUp } from '../components/FmsFollowUp';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -42,6 +43,7 @@ export default function DashboardScreen() {
   });
   const [recentTasks, setRecentTasks] = useState<Task[]>([]);
   const [fmsWork, setFmsWork] = useState<FmsWorkItem[]>([]);
+  const [followUp, setFollowUp] = useState<FmsWorkItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -255,7 +257,7 @@ export default function DashboardScreen() {
         )}
       </View>
 
-      {/* FMS Work: read only, the ERP closes these steps */}
+      {/* FMS Work: the ERP closes these steps; here the doer can move the deadline */}
       {fmsWork.length > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -265,12 +267,19 @@ export default function DashboardScreen() {
             {fmsWork.map((item) => (
               <TaskCard
                 key={item.id}
-                task={{ ...item, assignee: { name: 'Done in ERP' } }}
+                task={{ ...item, assignee: { name: item.moved ? `Moved from ${formatDateTime(item.originalDue)}` : 'Done in ERP' } }}
                 status={getTaskStatus(item)}
+                footer={item.status === 'pending' && (
+                  <Button variant="outline" size="sm" onPress={() => setFollowUp(item)}>Follow up</Button>
+                )}
               />
             ))}
           </View>
         </View>
+      )}
+
+      {followUp && (
+        <FmsFollowUp item={followUp} onClose={() => setFollowUp(null)} onSaved={() => { setFollowUp(null); loadDashboardData(); }} />
       )}
 
       {/* Quick Actions */}
@@ -337,7 +346,7 @@ function StatCard({ title, value, icon, tone, onPress }: any) {
 }
 
 // Task Card Component
-function TaskCard({ task, status, onPress }: any) {
+function TaskCard({ task, status, onPress, footer }: any) {
   const statusColors: any = {
     pending: colors.brand,
     overdue: colors.destructive,
@@ -400,6 +409,7 @@ function TaskCard({ task, status, onPress }: any) {
           </View>
         )}
       </View>
+      {footer}
     </TouchableOpacity>
   );
 }

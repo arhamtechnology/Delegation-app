@@ -3,9 +3,9 @@ import { done, fail } from '../../lib/actor';
 import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
 import { fmsFlows } from '../work-model/fms-flows.mjs';
 import { resolveAssigneeName } from '../whatsapp/format.mjs';
-import { doerOf, dueAt, formatFmsWork, itemStatus, summarizeFmsSteps } from './fms.mjs';
+import { doerOf, dueAt, formatFmsWork, itemStatus, originalDueAt, summarizeFmsSteps } from './fms.mjs';
 
-const itemSelect = 'key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at';
+const itemSelect = 'key,process,step,order_no,customer,ref,started_at,due_at,follow_up_due_at,doer_id,done_at';
 const pageSize = 1000;
 const recentMs = 7 * 24 * 60 * 60000;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,7 +25,7 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
   const items = [...open.data, ...recent.data].flatMap((item) => {
     const step = byKey.get(`${item.process}|${item.step}`);
     if (!step) return [];
-    return [{ ...item, stepName: step.name, seq: step.seq, doerName: names.get(doerOf(item, step)) || step.doerName, due_at: dueAt(item, step), status: itemStatus(item, step, now) }];
+    return [{ ...item, stepName: step.name, seq: step.seq, doerName: names.get(doerOf(item, step)) || step.doerName, due_at: dueAt(item, step), originalDue: originalDueAt(item, step), status: itemStatus(item, step, now) }];
   });
   return { steps: stepRows, employees: employees.data, items: await attachEtaFollowUps(admin, items, (item) => item.key), loadedAt: now.toISOString() };
 }
@@ -34,7 +34,7 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
 async function loadOpenItems(admin) {
   const rows = [];
   for (;;) {
-    const { data, error } = await admin.from('fms_items').select('key,process,step,started_at,due_at').is('done_at', null).eq('cancelled', false)
+    const { data, error } = await admin.from('fms_items').select('key,process,step,started_at,due_at,follow_up_due_at').is('done_at', null).eq('cancelled', false)
       .order('key').range(rows.length, rows.length + pageSize - 1);
     if (error) throw error;
     rows.push(...data);

@@ -37,7 +37,7 @@ function PanelItem({ item, flow, now }) {
     <div className="min-w-0">
       <a className="font-medium underline underline-offset-2 hover:no-underline" href={`/api/fms/open?key=${encodeURIComponent(item.key)}`} target="_blank" rel="noopener noreferrer" title="Open in ERP">{item.order_no}<span className="sr-only"> (opens in the ERP, new tab)</span></a>
       <div className="truncate text-[13px] text-muted-foreground" title={details}>{details}</div>
-      <FollowUpEtaNote followUp={item.etaFollowUp} />
+      <FollowUpEtaNote followUp={item.etaFollowUp} movedFrom={item.originalDue} />
     </div>
     <div className="shrink-0 text-right whitespace-nowrap">
       <div>{formatChecklistDueAt(item.due_at)}</div>

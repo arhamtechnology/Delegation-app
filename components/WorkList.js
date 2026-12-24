@@ -55,7 +55,7 @@ export function WorkItemRow({ workItem, showAssignee = true, canComplete, comple
     priority={workItem.priority}
     title={workItem.title}
     subtitle={showAssignee ? (assignedBy ? `${assignedBy} → ${assignee}` : assignee) : undefined}
-    annotation={<>{annotation}<FollowUpEtaNote followUp={workItem.etaFollowUp} /></>}
+    annotation={<>{annotation}<FollowUpEtaNote followUp={workItem.etaFollowUp} movedFrom={workItem.originalDue} /></>}
     note={!showAssignee && assignedBy ? `From ${assignedBy}` : undefined}
     onStatusClick={completable ? () => onComplete(workItem) : undefined}
     statusBusy={completing === workItem.id}
