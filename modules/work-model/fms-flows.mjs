@@ -46,9 +46,9 @@ export const fmsFlows = {
   purchase: {
     process: 'purchase',
     title: 'Purchase FMS',
-    description: 'ERP purchases: a PO for every indent within 24 hours, then the GRN against that PO within 7 days.',
+    description: 'ERP purchases: a PO for every indent within 24 hours, its approval, then the GRN against the approved items within 7 days.',
     itemLabel: 'Document',
-    refLabels: { po: 'Indent by', po_partial: 'Indent by', grn: 'Indent', grn_partial: 'Indent' },
+    refLabels: { po: 'Indent by', po_partial: 'Indent by', po_approval: 'Indent', grn: 'Indent', grn_partial: 'Indent' },
     feed: 'fms_purchase_feed',
   },
   production: {
