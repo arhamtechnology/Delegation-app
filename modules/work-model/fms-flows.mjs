@@ -3,7 +3,7 @@ import { getWorkspaceDate } from '../../lib/business-time.js';
 // FMS flows, one per ERP cycle. Each shows as an item under FMS in the sidebar at /fms/<slug>.
 // Add a flow: a row in fms_processes with its steps, an ERP feed, then an entry here and in the sidebar.
 // feed: the ERP function in the shared database that lists the flow's rows; without one the rows come over HTTP from fms-feed.
-// when and who: the FMS dashboard's wording where a step's own ETA or doer does not apply.
+// when and who: the FMS dashboard's wording where a step's own ETA or doer does not apply; stepWhen: the same for single steps.
 // itemLabel names what one row tracks; ref (an ERP value per step) is shown as "<refLabel> <ref>".
 export const fmsFlows = {
   order: {
@@ -19,6 +19,9 @@ export const fmsFlows = {
     description: 'Toll-free job cards from the ERP: technician, parts, resolution, customer call, parts return, claim and payment, against each step\'s ETA.',
     itemLabel: 'Job card',
     refLabel: 'Technician',
+    // Only payments carry due_at: the day after the claim's billing cycle (1st to 15th, 16th to month end) ends. They can be paid before it.
+    dueIsDeadline: true,
+    stepWhen: { payment: '1 day after billing cycle' },
   },
   walkin: {
     process: 'service_walkin',
@@ -97,7 +100,7 @@ export function formatFmsLate(dueAt, now) {
 /**
  * True for open work the ERP scheduled for a later day (a lead follow-up the BDM set for a future date):
  * it belongs on that day's dashboard, not today's. Steps without their own due time, and flows whose due time
- * is a deadline (production plans), are actionable now, and so is work someone gave a follow-up deadline.
+ * is a deadline (production plans, technician payments), are actionable now, and so is work someone gave a follow-up deadline.
  * @param {string} today workspace date, YYYY-MM-DD
  */
 export const isScheduledLater = (item, today) => !item.done_at && !item.follow_up_due_at && Boolean(item.due_at) && !flowOf(item.process)?.dueIsDeadline && getWorkspaceDate(new Date(item.due_at)) > today;

@@ -143,6 +143,15 @@ test('fms 8: walk-in job cards from both places come from the shared database fe
   assert.match(message.text, /Step: Dispatch to factory\nJob card: WAN-12\nMade at: City office · Ravi/);
 });
 
+test('fms 9: a technician payment is due by its billing cycle and shows before then', async () => {
+  const { isScheduledLater } = await import('../modules/work-model/fms-flows.mjs');
+  const step = { eta_minutes: 1440 };
+  const payment = feedRowToItem({ key: 'svc:1', step: 'payment', order_id: 'c1', order_no: 'TOFR-1', started_at: '2026-12-04T05:00:00Z', due_at: '2026-12-16T18:29:00Z' }, 'service_tollfree', start);
+  assert.equal(itemStatus(payment, step, new Date('2026-12-16T18:00:00Z')), 'pending'); // 16 Dec, 11:30 PM India
+  assert.equal(itemStatus(payment, step, new Date('2026-12-16T18:30:00Z')), 'overdue'); // 17 Dec, midnight India
+  assert.equal(isScheduledLater(payment, '2026-12-05'), false);
+});
+
 test('a follow-up scheduled for a later day waits for that day', async () => {
   const { isScheduledLater } = await import('../modules/work-model/fms-flows.mjs');
   const today = '2026-12-04';

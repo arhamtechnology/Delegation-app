@@ -23,7 +23,7 @@ async function fetchFms(path) {
 }
 
 const whoOf = (flow, step) => flow.who || step.doerName;
-const whenOf = (flow, step) => flow.when || `Within ${formatFmsEta(step.eta_minutes)}`;
+const whenOf = (flow, step) => flow.when || flow.stepWhen?.[step.code] || `Within ${formatFmsEta(step.eta_minutes)}`;
 
 function Who({ flow, step }) {
   if (flow.who) return flow.who;

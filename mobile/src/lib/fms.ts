@@ -38,8 +38,8 @@ export async function getFmsWorkItems(employeeId: string): Promise<FmsWorkItem[]
     const step = byKey.get(`${item.process}|${item.step}`);
     // An item's own doer (lead follow-ups: the BDM) wins over the step's.
     if (!step || (item.doer_id || step.doer_id) !== employeeId) return [];
-    // A production plan's due time is a deadline: it shows before that day.
-    if (!item.done_at && !item.follow_up_due_at && item.due_at && item.process !== 'production' && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(item.due_at)) > today) return [];
+    // A production plan's or technician payment's due time is a deadline: it shows before that day.
+    if (!item.done_at && !item.follow_up_due_at && item.due_at && !['production', 'service_tollfree'].includes(item.process) && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(item.due_at)) > today) return [];
     const originalDue = item.due_at ? new Date(item.due_at).toISOString() : new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString();
     return [{
       id: item.key,
