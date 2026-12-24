@@ -3,9 +3,10 @@ import { done, fail } from '../../lib/actor';
 import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
 import { fmsFlows } from '../work-model/fms-flows.mjs';
 import { resolveAssigneeName } from '../whatsapp/format.mjs';
-import { doerOf, dueAt, formatFmsWork, itemStatus } from './fms.mjs';
+import { doerOf, dueAt, formatFmsWork, itemStatus, summarizeFmsSteps } from './fms.mjs';
 
 const itemSelect = 'key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at';
+const pageSize = 1000;
 const recentMs = 7 * 24 * 60 * 60000;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,6 +28,28 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
     return [{ ...item, stepName: step.name, seq: step.seq, doerName: names.get(doerOf(item, step)) || step.doerName, due_at: dueAt(item, step), status: itemStatus(item, step, now) }];
   });
   return { steps: stepRows, employees: employees.data, items: await attachEtaFollowUps(admin, items, (item) => item.key), loadedAt: now.toISOString() };
+}
+
+// The database returns at most 1,000 rows per request.
+async function loadOpenItems(admin) {
+  const rows = [];
+  for (;;) {
+    const { data, error } = await admin.from('fms_items').select('key,process,step,started_at,due_at').is('done_at', null).eq('cancelled', false)
+      .order('key').range(rows.length, rows.length + pageSize - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) return rows;
+  }
+}
+
+/** The FMS dashboard (directors and EAs): every step of every flow with its ETA, doer and open work. */
+export async function loadFmsDashboard(admin, now = new Date()) {
+  const [steps, open] = await Promise.all([
+    admin.from('fms_steps').select('process,code,name,seq,eta_minutes,doer:employees!fms_steps_doer_id_fkey(name)').order('seq'),
+    loadOpenItems(admin),
+  ]);
+  if (steps.error) throw steps.error;
+  return { steps: summarizeFmsSteps(steps.data.map(({ doer, ...step }) => ({ ...step, doerName: doer?.name || null })), open, now), loadedAt: now.toISOString() };
 }
 
 /** The assistant's FMS answer: one flow or all of them, optionally for one doer. */

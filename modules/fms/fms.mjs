@@ -49,6 +49,14 @@ export function itemStatus(item, step, now) {
   return now.getTime() > due ? 'overdue' : 'pending';
 }
 
+/** Each step with its open and overdue work. `items`: open items of any flow. */
+export function summarizeFmsSteps(steps, items, now) {
+  return steps.map((step) => {
+    const open = items.filter((item) => item.process === step.process && item.step === step.code);
+    return { ...step, open: open.length, overdue: open.filter((item) => itemStatus(item, step, now) === 'overdue').length };
+  });
+}
+
 /** One feed row from the ERP as an fms_items row, or null when it is malformed. `doerId`: the row's doer, resolved. */
 export function feedRowToItem(row, process, syncedAt, doerId = null) {
   const valid = row && typeof row.key === 'string' && stepCodes.has(row.step) && typeof row.order_id === 'string'

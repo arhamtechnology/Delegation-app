@@ -3,6 +3,7 @@ import { getWorkspaceDate } from '../../lib/business-time.js';
 // FMS flows, one per ERP cycle. Each shows as an item under FMS in the sidebar at /fms/<slug>.
 // Add a flow: a row in fms_processes with its steps, an ERP feed, then an entry here and in the sidebar.
 // feed: the ERP function in the shared database that lists the flow's rows; without one the rows come over HTTP from fms-feed.
+// when and who: the FMS dashboard's wording where a step's own ETA or doer does not apply.
 // itemLabel names what one row tracks; ref (an ERP value per step) is shown as "<refLabel> <ref>".
 export const fmsFlows = {
   order: {
@@ -35,6 +36,8 @@ export const fmsFlows = {
     refLabel: 'Salesperson',
     // Each item has its own doer (the lead's BDM) and due time; no WhatsApp alerts.
     perItem: true,
+    when: 'Date the BDM picked',
+    who: 'Each lead\'s BDM',
     whatsapp: false,
   },
   purchase: {
@@ -54,6 +57,7 @@ export const fmsFlows = {
     feed: 'fms_production_feed',
     // due_at is a deadline: the plan is worked on before that day.
     dueIsDeadline: true,
+    when: 'Target date, 6 PM',
   },
 };
 
@@ -73,6 +77,21 @@ export function fmsItemLabel(process) {
 export function fmsRefLabel(process, step) {
   const flow = flowOf(process);
   return flow?.refLabels?.[step] ?? flow?.refLabel ?? null;
+}
+
+/** A step's ETA in words: "2 hours", "4 days". */
+export function formatFmsEta(minutes) {
+  const [size, unit] = minutes % 1440 === 0 ? [1440, 'day'] : minutes >= 60 ? [60, 'hour'] : [1, 'minute'];
+  const count = Math.round((minutes / size) * 10) / 10;
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
+/** How late work is, in its largest whole unit: "3 days late". */
+export function formatFmsLate(dueAt, now) {
+  const minutes = Math.max(1, Math.floor((now.getTime() - Date.parse(dueAt)) / 60000));
+  const [size, unit] = minutes >= 1440 ? [1440, 'day'] : minutes >= 60 ? [60, 'hour'] : [1, 'minute'];
+  const count = Math.floor(minutes / size);
+  return `${count} ${unit}${count === 1 ? '' : 's'} late`;
 }
 
 /**
