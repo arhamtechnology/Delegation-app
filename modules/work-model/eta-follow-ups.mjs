@@ -2,6 +2,8 @@ import { getNextBusinessDate, getWorkspaceDate, localDateTimeToIso } from '../..
 
 // Follow-up ETAs: what the doer answered when a director, admin or EA asked when open work will be done.
 // Kept in work_followups; the work's own ETA never changes, so MIS scores stay on the original.
+// On an FMS step the latest one is also the deadline (fms_items.follow_up_due_at, set by the database), and the
+// step's own doer can add one; tasks and checklists keep their ETA and only managers follow up.
 // Not the Sunday/holiday carry-over that follow-up-tasks.mjs calls a follow-up.
 const workColumns = { task: 'task_id', checklist: 'checklist_item_id', fms: 'fms_key' };
 const historySelect = 'id,work_id,kind,title,employee_id,employee_name,original_eta,follow_up_eta,remark,created_by_name,created_at';
@@ -12,7 +14,7 @@ export async function addFollowUpEta(client, work, date, time, remark, now = new
   const eta = localDateTimeToIso(date, time);
   if (!eta || getWorkspaceDate(new Date(eta)) !== date) throw new Error('Enter a valid follow-up date and time.');
   if (Date.parse(eta) <= now.getTime()) throw new Error('Pick a follow-up ETA in the future.');
-  // The database checks the manager role and records the original ETA, the doer and who asked.
+  // The database checks who may add it and records the original ETA, the doer and who asked.
   const { error } = await client.from('work_followups')
     .insert({ [workColumns[work.kind]]: work.id, follow_up_eta: eta, remark: remark.trim() || null });
   if (error) throw new Error(error.message);

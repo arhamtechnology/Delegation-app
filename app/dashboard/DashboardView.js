@@ -138,7 +138,9 @@ export default function DashboardView({ initialData }) {
     if (!updateError) load();
   }
 
-  const renderRow = (task) => <WorkItemRow key={`${task.kind}-${task.id}`} workItem={task} showAssignee={manager} canComplete={task.kind === 'fms' ? false : task.kind === 'checklist' ? canCompleteChecklist(data.role, data.employeeId, task.assignee_id) : canCompleteTask(data.employeeId, task.assignee_id)} completing={completing} onComplete={completeChecklist} trailing={manager && getWorkItemStatus(task) !== 'completed' ? <Button variant="ghost" size="icon-sm" className="size-8 text-muted-foreground" aria-label={`Follow up on ${task.title}`} title="Follow up" onClick={() => setFollowUpWork(task)}><Icon name="message" size={16} /></Button> : manager ? <span className="size-8" /> : undefined} />;
+  // Doers follow up on their own FMS steps; managers on everything.
+  const hasActions = manager || Boolean(data?.todayItems?.some((task) => task.kind === 'fms'));
+  const renderRow = (task) => <WorkItemRow key={`${task.kind}-${task.id}`} workItem={task} showAssignee={manager} canComplete={task.kind === 'fms' ? false : task.kind === 'checklist' ? canCompleteChecklist(data.role, data.employeeId, task.assignee_id) : canCompleteTask(data.employeeId, task.assignee_id)} completing={completing} onComplete={completeChecklist} trailing={(manager || task.kind === 'fms') && getWorkItemStatus(task) !== 'completed' ? <Button variant="ghost" size="icon-sm" className="size-8 text-muted-foreground" aria-label={`Follow up on ${task.title}`} title="Follow up" onClick={() => setFollowUpWork(task)}><Icon name="message" size={16} /></Button> : hasActions ? <span className="size-8" /> : undefined} />;
 
   return <AppShell
     title={data ? (manager ? 'Dashboard' : 'My work') : 'Dashboard'}
@@ -164,12 +166,12 @@ export default function DashboardView({ initialData }) {
       </Toolbar>
       <InlineError message={error} onRetry={() => load()} />
       {!data && loading ? <ListSkeleton /> : <>
-        <WorkColumnsHeader showPerson={manager} hasActions={manager} />
+        <WorkColumnsHeader showPerson={manager} hasActions={hasActions} />
         {[['overdue', 'Overdue', true], ['pending', 'Pending', false], ['completed', 'Completed', false]].map(([status, title, open]) => groups[status].length > 0 && <ListGroup key={status} status={status} title={title} count={groups[status].length} defaultOpen={open}>{groups[status].slice(0, visibleCount[status]).map(renderRow)}{groups[status].length > visibleCount[status] && <li className="flex items-center justify-between gap-3 border-t border-border/70 bg-muted/20 px-4 py-2 text-[14px] text-muted-foreground"><span className="tabular-nums">Showing {visibleCount[status]} of {groups[status].length}</span><Button variant="outline" size="sm" className="h-8" onClick={() => setVisibleCount((current) => ({ ...current, [status]: current[status] + DASHBOARD_PAGE }))}>Show {Math.min(DASHBOARD_PAGE, groups[status].length - visibleCount[status])} more</Button></li>}</ListGroup>)}
         {data && !groups.overdue.length && !groups.pending.length && !groups.completed.length && <ListEmpty title={filtersActive ? 'Nothing matches these filters' : 'Nothing scheduled for today'} description={filtersActive ? 'Try a different search or clear the filters.' : 'Work due today will show up here.'} action={filtersActive ? <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button> : null} />}
       </>}
     </Surface>
-    {manager && followUpWork && <FollowUpEtaDialog work={followUpWork} onClose={() => setFollowUpWork(null)} onSaved={() => { setFollowUpWork(null); load(); }} />}
+    {followUpWork && <FollowUpEtaDialog work={followUpWork} onClose={() => setFollowUpWork(null)} onSaved={() => { setFollowUpWork(null); load(); }} />}
     <ProofDialog target={proofTarget} mode="attach" onClose={() => setProofTarget(null)} onDone={() => { setProofTarget(null); setJustCompleted(null); }} />
     <ProofDialog target={requiredProof} mode="complete" required onClose={() => setRequiredProof(null)} onDone={() => { setRequiredProof(null); load(); }} />
   </AppShell>;

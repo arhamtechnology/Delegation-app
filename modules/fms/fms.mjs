@@ -19,8 +19,11 @@ export const overdueWindowMs = 60 * 60000;
 export const escalateAfterMs = 60 * 60000;
 
 
+/** The deadline from the latest follow-up, else `originalDueAt`. */
+export const dueAt = (item, step) => (item.follow_up_due_at ? new Date(item.follow_up_due_at).toISOString() : originalDueAt(item, step));
+
 /** The item's own due time when the ERP sets one (lead follow-ups), else the step start plus its ETA. */
-export function dueAt(item, step) {
+export function originalDueAt(item, step) {
   if (item.due_at) return new Date(item.due_at).toISOString();
   return new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString();
 }

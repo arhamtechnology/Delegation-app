@@ -151,6 +151,7 @@ test('a follow-up scheduled for a later day waits for that day', async () => {
   assert.equal(isScheduledLater({ due_at: '2026-12-04T12:00:00.000Z' }, today), false); // due today
   assert.equal(isScheduledLater({ due_at: '2026-12-01T04:30:00.000Z' }, today), false); // overdue stays
   assert.equal(isScheduledLater({ due_at: '2026-12-08T04:30:00.000Z', done_at: '2026-12-04T05:00:00.000Z' }, today), false); // done early today shows as done
+  assert.equal(isScheduledLater({ due_at: '2026-12-08T04:30:00.000Z', follow_up_due_at: '2026-12-04T09:00:00.000Z' }, today), false); // a follow-up deadline keeps it on the list
   assert.equal(isScheduledLater({ due_at: null, started_at: '2026-12-04T04:00:00.000Z' }, today), false); // order steps: due from start + ETA
 });
 

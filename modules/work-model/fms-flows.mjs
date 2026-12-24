@@ -97,7 +97,7 @@ export function formatFmsLate(dueAt, now) {
 /**
  * True for open work the ERP scheduled for a later day (a lead follow-up the BDM set for a future date):
  * it belongs on that day's dashboard, not today's. Steps without their own due time, and flows whose due time
- * is a deadline (production plans), are actionable now.
+ * is a deadline (production plans), are actionable now, and so is work someone gave a follow-up deadline.
  * @param {string} today workspace date, YYYY-MM-DD
  */
-export const isScheduledLater = (item, today) => !item.done_at && Boolean(item.due_at) && !flowOf(item.process)?.dueIsDeadline && getWorkspaceDate(new Date(item.due_at)) > today;
+export const isScheduledLater = (item, today) => !item.done_at && !item.follow_up_due_at && Boolean(item.due_at) && !flowOf(item.process)?.dueIsDeadline && getWorkspaceDate(new Date(item.due_at)) > today;

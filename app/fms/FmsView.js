@@ -140,7 +140,7 @@ export default function FmsView({ flow, initialData }) {
               <td className="px-2 py-2.5">{item.stepName}</td>
               <td className="px-2 py-2.5">{item.doerName || <span className="text-muted-foreground">Not assigned</span>}</td>
               <td className="px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.started_at)}</td>
-              <td className="max-w-[240px] px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.due_at)}<FollowUpEtaNote followUp={item.etaFollowUp} /></td>
+              <td className="max-w-[240px] px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.due_at)}<FollowUpEtaNote followUp={item.etaFollowUp} movedFrom={item.originalDue} /></td>
               <td className="px-2 py-2.5 whitespace-nowrap">
                 <span className={cn('inline-flex rounded-full px-2 py-0.5 text-[12.5px] font-medium', statusTones[item.status])}>{statusLabels[item.status]}</span>
                 {item.done_at && <div className="text-[12.5px] text-muted-foreground">{formatChecklistDueAt(item.done_at)}</div>}

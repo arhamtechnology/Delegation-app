@@ -9,11 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Icon } from './Icons';
 import { Modal } from './UI';
 
-/** The latest follow-up ETA under a work item's title. */
-export function FollowUpEtaNote({ followUp }) {
+/** The latest follow-up under a work item's title. `movedFrom`: the original due time of an FMS step, whose due time shown is already the follow-up's. */
+export function FollowUpEtaNote({ followUp, movedFrom }) {
   if (!followUp) return null;
   return <span className="mt-0.5 block text-[13px] text-muted-foreground">
-    <strong className="font-medium text-amber-700 dark:text-amber-400">Follow-up ETA · {formatChecklistDueAt(followUp.follow_up_eta)}</strong>
+    <strong className="font-medium text-amber-700 dark:text-amber-400">{movedFrom ? `Moved from ${formatChecklistDueAt(movedFrom)}` : `Follow-up ETA · ${formatChecklistDueAt(followUp.follow_up_eta)}`}</strong>
     {followUp.changes > 1 && ` (changed ${followUp.changes} times)`}
     {followUp.remark && <span className="block truncate" title={followUp.remark}>{followUp.remark}</span>}
   </span>;
@@ -27,6 +27,7 @@ export function FollowUpEtaDialog({ work, onClose, onSaved }) {
   const [remark, setRemark] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const movesDeadline = work.kind === 'fms';
 
   async function save(event) {
     event.preventDefault();
@@ -43,14 +44,14 @@ export function FollowUpEtaDialog({ work, onClose, onSaved }) {
 
   return <Modal open title="Follow up" description={work.title} onClose={() => { if (!saving) onClose(); }}>
     <form className="modal-form" onSubmit={save}>
-      <p className="mb-3 text-[14px] text-muted-foreground">By when will this be done? The original ETA stays as it is, and MIS scores still use it.</p>
+      <p className="mb-3 text-[14px] text-muted-foreground">{movesDeadline ? 'When will this be done? This becomes the new deadline, and the work is overdue only after it. MIS scores still use the original one.' : 'By when will this be done? The original ETA stays as it is, and MIS scores still use it.'}</p>
       <div className="form-grid form-grid-two">
         <div className="field">
-          <label htmlFor="follow-up-date">Follow-up date<span>*</span></label>
+          <label htmlFor="follow-up-date">{movesDeadline ? 'New date' : 'Follow-up date'}<span>*</span></label>
           <input id="follow-up-date" className="input" type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
         </div>
         <div className="field">
-          <label htmlFor="follow-up-time">Follow-up time (IST)<span>*</span></label>
+          <label htmlFor="follow-up-time">{movesDeadline ? 'New time (IST)' : 'Follow-up time (IST)'}<span>*</span></label>
           <input id="follow-up-time" className="input" type="time" required value={time} onChange={(event) => setTime(event.target.value)} />
         </div>
         <div className="field field-wide">

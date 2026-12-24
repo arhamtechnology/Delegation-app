@@ -8,7 +8,7 @@ export async function getFmsWorkItems({ employeeId, today, client, signal }) {
   const db = client || supabaseBrowser();
   const startOfToday = new Date(localDateTimeToIso(today, '00:00')).toISOString();
   let steps = db.from('fms_steps').select('process,code,name,eta_minutes,doer_id');
-  let items = db.from('fms_items').select('key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at')
+  let items = db.from('fms_items').select('key,process,step,order_no,customer,ref,started_at,due_at,follow_up_due_at,doer_id,done_at')
     .eq('cancelled', false).or(`done_at.is.null,done_at.gte.${startOfToday}`).order('started_at').limit(500);
   if (signal) {
     steps = steps.abortSignal(signal);
@@ -22,7 +22,9 @@ export async function getFmsWorkItems({ employeeId, today, client, signal }) {
     // An item's own doer (lead follow-ups: the BDM) wins over the step's, as in modules/fms/fms.mjs doerOf.
     if (!step || (item.doer_id || step.doer_id) !== employeeId || isScheduledLater(item, today)) return [];
     const refLabel = fmsRefLabel(item.process, item.step);
-    const eta = item.due_at ? new Date(item.due_at).toISOString() : new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString();
+    // As in modules/fms/fms.mjs dueAt: a follow-up's date is the deadline.
+    const originalDue = item.due_at ? new Date(item.due_at).toISOString() : new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString();
+    const eta = item.follow_up_due_at ? new Date(item.follow_up_due_at).toISOString() : originalDue;
     return [{
       id: item.key,
       kind: 'fms',
@@ -34,6 +36,7 @@ export async function getFmsWorkItems({ employeeId, today, client, signal }) {
       status: item.done_at ? 'completed' : 'pending',
       eta,
       dueDate: eta,
+      originalDue,
       completed_at: item.done_at,
       completedAt: item.done_at,
       assignee_id: employeeId,
