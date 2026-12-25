@@ -6,7 +6,6 @@ import { processIncomingMessage } from '../../../../modules/whatsapp/process';
 
 import { erpButtonText } from '../../../../modules/whatsapp/erp-reports.mjs';
 import { approvalReply, forwardApproval } from '../../../../modules/whatsapp/po-approval.mjs';
-import { getTransport } from '../../../../modules/whatsapp/transport';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -30,14 +29,11 @@ function extractText(messageData) {
   return typeof text === 'string' && text.trim() ? text.trim() : null;
 }
 
-async function answerApproval(approval) {
-  const send = (text) => getTransport().sendText(approval.chatId, text);
+async function passOnApproval(approval) {
   try {
-    for (const message of await forwardApproval(approval)) await send(message);
+    await forwardApproval(approval);
   } catch (error) {
     console.error('WhatsApp PO approval failed.', { message: error?.message });
-    // The ERP may have saved it before the connection failed.
-    await send('Could not confirm this with the ERP. Please check the PO there, or reply again.').catch(() => {});
   }
 }
 
@@ -62,7 +58,7 @@ export async function POST(request) {
   // The approval group needs no entry in ALLOWED_CHAT_IDS: the ERP answers only in the group linked there.
   const approval = approvalReply(payload, extractText(payload.messageData));
   if (approval) {
-    after(() => answerApproval(approval));
+    after(() => passOnApproval(approval));
     return ok();
   }
   if (!allowedChatIds().has(chatId)) {

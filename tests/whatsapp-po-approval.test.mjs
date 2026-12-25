@@ -2,30 +2,32 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { approvalReply, forwardApproval } from '../modules/whatsapp/po-approval.mjs';
 
-const from = (chatId, messageData = {}) => ({ idMessage: 'M1', senderData: { chatId, sender: '91@c.us' }, messageData });
+const POST = '*PO/2026-27/0012 needs approval*\nSupplier: ABC\nRef: 41';
+const from = (chatId, caption) => ({ idMessage: 'M1', senderData: { chatId, sender: '91@c.us' }, messageData: caption ? { quotedMessage: { stanzaId: 'W1', caption } } : {} });
 
-test('po approval 1: only group messages that look like a decision or a code are passed on', () => {
-  for (const text of ['Approve', 'approved', 'Reject: too costly', 'HOLD', 'on hold', 'PO/2026-27/0012 approve', 'LINK 4F7A21C9']) {
-    assert.ok(approvalReply(from('1@g.us'), text), text);
-    assert.equal(approvalReply(from('1@c.us'), text), null, `private: ${text}`);
+test('po approval 1: only the exact words about a PO, and codes, are passed on from a group', () => {
+  for (const text of ['APPROVED', 'approve', 'UNAPPROVED: too costly', 'Rejected', 'HOLD', 'on hold']) {
+    assert.ok(approvalReply(from('1@g.us', POST), text), text);
+    assert.equal(approvalReply(from('1@g.us'), text), null, `not about a PO: ${text}`);
+    assert.equal(approvalReply(from('1@g.us', 'Can I take leave?'), text), null, `other chat: ${text}`);
+    assert.equal(approvalReply(from('1@c.us', POST), text), null, `private: ${text}`);
   }
-  for (const text of ['good morning', 'please approve', 'holiday tomorrow', 'link https://x.com', '', null]) assert.equal(approvalReply(from('1@g.us'), text), null, String(text));
+  for (const text of ['APPROVED PO/2026-27/0012', 'unapproved po/2026-27/0012: rate', 'LINK 4F7A21C9']) assert.ok(approvalReply(from('1@g.us'), text), text);
+  for (const text of ['good morning', 'please approve', 'approved but call me', 'Hold the delivery', 'link https://x.com', '', null]) assert.equal(approvalReply(from('1@g.us', POST), text), null, String(text));
 });
 
-test('po approval 2: the message replied to is passed on in both shapes', () => {
-  const want = { chatId: '1@g.us', sender: '91@c.us', id: 'M1', text: 'Approve', quoted: 'W1' };
-  assert.deepEqual(approvalReply(from('1@g.us', { quotedMessage: { stanzaId: 'W1' } }), 'Approve'), want);
-  assert.deepEqual(approvalReply(from('1@g.us', { extendedTextMessageData: { stanzaId: 'W1' } }), 'Approve'), want);
-  assert.equal(approvalReply(from('1@g.us'), 'Approve').quoted, null);
+test('po approval 2: the text of the message replied to goes along', () => {
+  assert.deepEqual(approvalReply(from('1@g.us', POST), 'APPROVED'), { chatId: '1@g.us', sender: '91@c.us', id: 'M1', text: 'APPROVED', quoted: POST });
 });
 
-test('po approval 3: the ERP answers, and a failure is thrown', async () => {
+test('po approval 3: a failure is tried once more, then thrown', async () => {
   process.env.ERP_REPORTS_URL = 'https://erp.example/wa-reports';
   process.env.ERP_FORWARD_SECRET = 's3';
-  let seen;
-  const ok = async (url, init) => ((seen = init), { ok: true, json: async () => ({ messages: ['done'] }) });
-  assert.deepEqual(await forwardApproval({ id: 'M1' }, ok), ['done']);
-  assert.equal(seen.headers['x-wa-forward'], 's3');
-  assert.deepEqual(JSON.parse(seen.body), { approval: { id: 'M1' } });
-  await assert.rejects(() => forwardApproval({}, async () => ({ ok: false, status: 500 })), /status 500/);
+  const calls = [];
+  const answers = (...oks) => async (url, init) => (calls.push(init), { ok: oks.shift(), status: 500 });
+  await forwardApproval({ id: 'M1' }, answers(false, true));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].headers['x-wa-forward'], 's3');
+  assert.deepEqual(JSON.parse(calls[0].body), { approval: { id: 'M1' } });
+  await assert.rejects(() => forwardApproval({}, answers(false, false)), /status 500/);
 });
