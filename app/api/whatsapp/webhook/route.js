@@ -5,6 +5,8 @@ import { getFmsWork } from '../../../../modules/fms/fms-data';
 import { processIncomingMessage } from '../../../../modules/whatsapp/process';
 
 import { erpButtonText } from '../../../../modules/whatsapp/erp-reports.mjs';
+import { approvalReply, forwardApproval } from '../../../../modules/whatsapp/po-approval.mjs';
+import { getTransport } from '../../../../modules/whatsapp/transport';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -28,6 +30,17 @@ function extractText(messageData) {
   return typeof text === 'string' && text.trim() ? text.trim() : null;
 }
 
+async function answerApproval(approval) {
+  const send = (text) => getTransport().sendText(approval.chatId, text);
+  try {
+    for (const message of await forwardApproval(approval)) await send(message);
+  } catch (error) {
+    console.error('WhatsApp PO approval failed.', { message: error?.message });
+    // The ERP may have saved it before the connection failed.
+    await send('Could not confirm this with the ERP. Please check the PO there, or reply again.').catch(() => {});
+  }
+}
+
 function ok() {
   return Response.json({ ok: true });
 }
@@ -46,6 +59,12 @@ export async function POST(request) {
   const chatId = payload?.senderData?.chatId;
   const idMessage = payload?.idMessage;
   if (!chatId || !idMessage) return ok();
+  // The approval group needs no entry in ALLOWED_CHAT_IDS: the ERP answers only in the group linked there.
+  const approval = approvalReply(payload, extractText(payload.messageData));
+  if (approval) {
+    after(() => answerApproval(approval));
+    return ok();
+  }
   if (!allowedChatIds().has(chatId)) {
     console.log('WhatsApp webhook dropped a message from a chat that is not allowed.');
     return ok();
