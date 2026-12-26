@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { formatAwayTime, getAwayTimeError } from '../modules/checklists/calendar-leave.mjs';
 import { itemStatus, planFmsAlerts, summarizeFmsSteps } from '../modules/fms/fms.mjs';
 import { planFmsReminders } from '../modules/reminders/reminders.mjs';
 import { planTaskAlerts } from '../modules/whatsapp/alerts.mjs';
@@ -10,7 +11,7 @@ import { getUnifiedWorkItemStatus, getWorkSummary } from '../modules/work-model/
 const now = new Date('2026-09-16T06:30:00.000Z');
 const late = { id: 't', kind: 'task', title: 'Report', assignee_id: 'a', status: 'pending', eta: '2026-09-16T06:20:00.000Z', half_day: true };
 
-test('half day: open work due in the away half is neither overdue nor pending', () => {
+test('half day: open work due in the away time is neither overdue nor pending', () => {
   assert.equal(getUnifiedWorkItemStatus(late, now), 'half_day');
   assert.equal(getUnifiedWorkItemStatus({ ...late, half_day: false }, now), 'overdue');
   assert.equal(getUnifiedWorkItemStatus({ kind: 'checklist', checklistItem: { status: 'overdue', due_at: late.eta, half_day: true } }, now), 'half_day');
@@ -49,4 +50,10 @@ test('half day: WhatsApp does not chase the task, and the 6 PM report leaves it 
   assert.match(report, /Tasks 0\/0 done/);
   assert.match(report, /🌗 Report/);
   assert.doesNotMatch(report, /❌/);
+});
+
+test('half day: the EA must pick both away times, in order', () => {
+  assert.equal(getAwayTimeError('09:30', '13:15'), '');
+  for (const [from, to] of [['', '13:15'], ['09:30', undefined], ['9:30', '13:15'], ['25:00', '26:00'], ['13:15', '13:15'], ['14:00', '09:30']]) assert.match(getAwayTimeError(from, to), /^Choose /);
+  assert.equal(formatAwayTime('09:30:00', '13:15:00'), '9:30 AM to 1:15 PM');
 });

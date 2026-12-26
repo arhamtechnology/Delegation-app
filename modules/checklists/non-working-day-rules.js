@@ -1,5 +1,5 @@
 import { canManageCalendar } from './checklist-permissions.mjs';
-import { getSavedLeaveDates, halfDayLabels } from './calendar-leave.mjs';
+import { formatAwayTime, getAwayTimeError, getSavedLeaveDates } from './calendar-leave.mjs';
 import { deactivateNonWorkingDayItems, formatNonWorkingDayError, getNonWorkingDayPreview, isValidChecklistDate, restoreChecklistItemsAfterEmployeeLeaveRemoval } from './checklist-non-working-day';
 import { createServerNotifications } from '../notifications/notifications-server';
 import { actorEmployee, done, fail } from '../../lib/actor';
@@ -37,20 +37,21 @@ async function getExistingLeaveDates(admin, employeeIds) {
   return datesByEmployee;
 }
 
-// Half-day leave: work due in that half shows as Half day and does not count against the person (is_half_day in the database).
-async function saveHalfDays(admin, actor, { employee_id: employeeId, half }, dates) {
+// Half-day leave: work due in the away time shows as Half day and does not count against the person (is_half_day in the database).
+async function saveHalfDays(admin, actor, { employee_id: employeeId, away_from: awayFrom, away_to: awayTo }, dates) {
   if (!uuidPattern.test(employeeId || '')) throw new Error('Choose an active employee.');
-  if (!Object.hasOwn(halfDayLabels, half)) throw new Error('Choose the first half or the second half.');
+  const timeError = getAwayTimeError(awayFrom, awayTo);
+  if (timeError) throw new Error(timeError);
   const { data: employee, error: employeeError } = await admin.from('employees').select('id,name,active').eq('id', employeeId).maybeSingle();
   if (employeeError || !employee || employee.active === false) throw new Error('Choose an active employee.');
   const { data: fullDays, error: fullDayError } = await admin.from('employee_non_working_days').select('non_working_date').eq('employee_id', employeeId).eq('reason', 'employee_leave').in('non_working_date', dates);
   if (fullDayError) throw fullDayError;
   if (fullDays.length) throw new Error(`A full-day leave already exists on ${fullDays.map((row) => row.non_working_date).join(', ')}. Remove it first.`);
-  // Marking the same date again changes the half.
-  const { error } = await admin.from('employee_non_working_days').upsert(dates.map((date) => ({ employee_id: employeeId, non_working_date: date, reason: 'half_day', half, created_by: actor.authUserId, updated_at: new Date().toISOString() })), { onConflict: 'employee_id,non_working_date,reason' });
+  // Marking the same date again changes the times.
+  const { error } = await admin.from('employee_non_working_days').upsert(dates.map((date) => ({ employee_id: employeeId, non_working_date: date, reason: 'half_day', away_from: awayFrom, away_to: awayTo, created_by: actor.authUserId, updated_at: new Date().toISOString() })), { onConflict: 'employee_id,non_working_date,reason' });
   if (error) throw error;
   if (employee.id === actor.employeeId) return;
-  await createServerNotifications(admin, [{ recipient_employee_id: employee.id, actor_employee_id: actor.employeeId, kind: 'checklist_non_working_day_configured', title: 'Half day marked', body: `${halfDayLabels[half]} leave is marked on ${dates.join(', ')}. Work due in that half does not count against you.`, entity_type: 'employee_non_working_days', entity_id: employee.id, dedupe_key: `half_day_configured:${employee.id}:${half}:${dates.join(',')}` }]);
+  await createServerNotifications(admin, [{ recipient_employee_id: employee.id, actor_employee_id: actor.employeeId, kind: 'checklist_non_working_day_configured', title: 'Half day marked', body: `You are marked away from ${formatAwayTime(awayFrom, awayTo)} on ${dates.join(', ')}. Work due in that time does not count against you.`, entity_type: 'employee_non_working_days', entity_id: employee.id, dedupe_key: `half_day_configured:${employee.id}:${awayFrom}-${awayTo}:${dates.join(',')}` }]);
 }
 
 // Same rules as POST /api/checklist/non-working-days.
@@ -155,7 +156,7 @@ export async function disableHoliday(admin, actor, payload) {
 // Calendar settings read model, shared by the API route and the server-rendered Calendar page.
 export async function getConfiguredDays(admin) {
   const [leaveResponse, holidayResponse] = await Promise.all([
-    admin.from('employee_non_working_days').select('id,employee_id,non_working_date,reason,half,employee:employees!employee_non_working_days_employee_id_fkey(id,name,email,active)').in('reason', ['employee_leave', 'half_day']).order('non_working_date', { ascending: true }),
+    admin.from('employee_non_working_days').select('id,employee_id,non_working_date,reason,away_from,away_to,employee:employees!employee_non_working_days_employee_id_fkey(id,name,email,active)').in('reason', ['employee_leave', 'half_day']).order('non_working_date', { ascending: true }),
     admin.from('national_holidays').select('id,holiday_date,name,country,is_active,created_at,updated_at').order('holiday_date', { ascending: true }).order('country', { ascending: true }),
   ]);
   if (leaveResponse.error) throw leaveResponse.error;
@@ -165,7 +166,7 @@ export async function getConfiguredDays(admin) {
   const halfDays = [];
   (leaveResponse.data || []).forEach((row) => {
     if (row.reason === 'half_day') {
-      halfDays.push({ employeeId: row.employee_id, employee: row.employee, dates: [row.non_working_date], half: row.half });
+      halfDays.push({ employeeId: row.employee_id, employee: row.employee, dates: [row.non_working_date], awayFrom: row.away_from, awayTo: row.away_to });
       return;
     }
     const current = leaveGroups.get(row.employee_id) || { key: row.employee_id, employeeId: row.employee_id, employee: row.employee, dates: [], ids: [] };

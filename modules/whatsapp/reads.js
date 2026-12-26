@@ -1,4 +1,4 @@
-import { halfDayLabels } from '../checklists/calendar-leave.mjs';
+import { formatAwayTime } from '../checklists/calendar-leave.mjs';
 import { formatChecklistDueAt } from '../checklists/checklist-time';
 import { getWorkspaceDate } from '../../lib/business-time';
 import { addFollowUpMetadata } from '../work-model/follow-up-tasks.mjs';
@@ -263,7 +263,7 @@ export async function listLeaves(admin, assignees, { assignee } = {}) {
   const today = getWorkspaceDate(new Date());
   const resolved = await resolveEmployee(assignee, assignees);
   if (resolved.error) return resolved.error;
-  let leaveQuery = admin.from('employee_non_working_days').select('non_working_date,half,employee_id,employee:employees!employee_non_working_days_employee_id_fkey(name)').in('reason', ['employee_leave', 'half_day']).gte('non_working_date', today).order('non_working_date').limit(100);
+  let leaveQuery = admin.from('employee_non_working_days').select('non_working_date,away_from,away_to,employee_id,employee:employees!employee_non_working_days_employee_id_fkey(name)').in('reason', ['employee_leave', 'half_day']).gte('non_working_date', today).order('non_working_date').limit(100);
   if (resolved.employee) leaveQuery = leaveQuery.eq('employee_id', resolved.employee.id);
   const [leaves, holidays] = await Promise.all([
     leaveQuery,
@@ -271,7 +271,7 @@ export async function listLeaves(admin, assignees, { assignee } = {}) {
   ]);
   if (leaves.error) throw leaves.error;
   if (holidays.error) throw holidays.error;
-  const leaveLines = (leaves.data || []).map((row) => `${row.employee?.name || '-'}: ${row.half ? `half day (${halfDayLabels[row.half].toLowerCase()})` : 'leave'} ${row.non_working_date}`);
+  const leaveLines = (leaves.data || []).map((row) => `${row.employee?.name || '-'}: ${row.away_from ? `half day (away ${formatAwayTime(row.away_from, row.away_to)})` : 'leave'} ${row.non_working_date}`);
   const holidayLines = resolved.employee ? [] : (holidays.data || []).map((row) => `Holiday ${row.holiday_date}: ${row.name}`);
   const lines = [...leaveLines, ...holidayLines];
   return lines.length ? formatList(lines) : 'No upcoming leaves or holidays.';

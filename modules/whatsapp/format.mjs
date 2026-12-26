@@ -1,3 +1,4 @@
+import { formatClock } from '../checklists/calendar-leave.mjs';
 import { formatChecklistDueAt } from '../checklists/checklist-time.js';
 import { getUnifiedWorkItemStatus } from '../work-model/work-summary.mjs';
 
@@ -53,12 +54,7 @@ export function formatChecklistLine(item, now, { ids = false } = {}) {
 }
 
 /** '18:30' (or '18:30:00') -> '6:30 PM'. WhatsApp messages always show 12-hour times. */
-export function formatClock(value) {
-  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/);
-  if (!match) return String(value || '');
-  const hour = Number(match[1]);
-  return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? 'AM' : 'PM'}`;
-}
+export { formatClock };
 
 export function describeRecurrence(template) {
   const time = formatClock(template.due_time);
