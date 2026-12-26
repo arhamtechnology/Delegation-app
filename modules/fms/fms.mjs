@@ -41,11 +41,12 @@ export function employeeForName(name, employees) {
   return hits.length === 1 ? hits[0].id : null;
 }
 
-/** pending | overdue | done (on time) | late (done after the ETA) | cancelled */
+/** pending | overdue | half_day (due while the doer is on a half day) | done (on time, or due on a half day) | late (done after the ETA) | cancelled */
 export function itemStatus(item, step, now) {
   const due = Date.parse(dueAt(item, step));
-  if (item.done_at) return Date.parse(item.done_at) <= due ? 'done' : 'late';
+  if (item.done_at) return Date.parse(item.done_at) <= due || item.half_day ? 'done' : 'late';
   if (item.cancelled) return 'cancelled';
+  if (item.half_day) return 'half_day';
   return now.getTime() > due ? 'overdue' : 'pending';
 }
 
@@ -112,6 +113,7 @@ export function planFmsAlerts(items, steps, now) {
     const sinceStart = at - Date.parse(item.started_at);
     const late = at - Date.parse(due);
     if (sinceStart >= 0 && sinceStart <= assignedLookbackMs) alerts.push({ ...base, stage: 'assigned', anchor: item.started_at });
+    if (item.half_day) continue; // no chasing for work due while the doer is away
     if (late < 0 && -late <= dueSoonMs) alerts.push({ ...base, stage: 'due_soon', anchor: due });
     if (late >= 0 && late < overdueWindowMs) alerts.push({ ...base, stage: 'overdue', anchor: due });
     if (late >= escalateAfterMs && late < escalateAfterMs + overdueWindowMs) alerts.push({ ...base, stage: 'escalated', anchor: due });
@@ -200,7 +202,7 @@ export function formatFmsWork(boards, { action, text, person, status = 'open' } 
   const rows = flows.flatMap((flow) => flow.items).sort((left, right) => Boolean(left.done_at) - Boolean(right.done_at) || Date.parse(left.due_at) - Date.parse(right.due_at));
   const lines = rows.slice(0, maxFmsRows).map((item) => {
     const refLabel = fmsRefLabel(item.process, item.step);
-    const when = item.done_at ? `done ${formatChecklistDueAt(item.done_at)}${item.status === 'late' ? ' (late)' : ''}` : `${item.status}, due ${formatChecklistDueAt(item.due_at)}`;
+    const when = item.done_at ? `done ${formatChecklistDueAt(item.done_at)}${item.status === 'late' ? ' (late)' : ''}` : `${item.status.replace('_', ' ')}, due ${formatChecklistDueAt(item.due_at)}`;
     return `• ${[item.order_no, item.customer].filter(Boolean).join(' · ')} — ${item.stepName}: ${when} · ${item.doerName || 'no doer set'}${refLabel && item.ref ? ` · ${refLabel} ${item.ref}` : ''}`;
   });
   const more = rows.length > lines.length ? `\n\n+${rows.length - lines.length} more. Name a flow, step, customer or person to narrow it down.` : '';

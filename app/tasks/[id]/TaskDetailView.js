@@ -22,7 +22,7 @@ import { supabaseBrowser } from '../../../lib/supabase-browser';
 import { isProofUpdate, taskHasProof } from '../../../modules/work/task-proofs';
 import { ProofDialog, ProofPanel, ProofRequirementSelect } from '../../../components/TaskProof';
 
-const statusLabels = { pending: 'Pending', overdue: 'Overdue', completed: 'Completed' };
+const statusLabels = { pending: 'Pending', overdue: 'Overdue', half_day: 'Half day', completed: 'Completed' };
 const priorityLabels = { normal: 'Normal', high: 'High', critical: 'Critical' };
 
 function attachmentDetails(value, index) {
@@ -144,6 +144,7 @@ export default function TaskDetailView({ id, initialData, initialEmployee }) {
     {editingEta && canManageWork(currentEmployee?.role) && <TaskEtaDialog task={task} onClose={() => setEditingEta(false)} onSaved={(eta) => {
       setTask((current) => ({ ...current, eta }));
       setEditingEta(false);
+      load({ background: true }); // the new ETA can move the task in or out of a half day
     }} />}
     {error && <div className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-[14px] text-destructive" role="alert"><Icon name="warning" size={15} />{error}</div>}
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8">

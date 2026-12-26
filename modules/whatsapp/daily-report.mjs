@@ -15,6 +15,7 @@ function clip(text) {
 function taskState(task, now) {
   const status = getUnifiedWorkItemStatus(task, now, 'task');
   if (status === 'completed') return { done: true, label: '✅ Completed' };
+  if (status === 'half_day') return { done: false, excused: true, label: '🌗 Half day (not counted)' };
   if (task.status === 'submitted') return { done: false, label: '🟡 Submitted, awaiting approval' };
   return { done: false, label: status === 'overdue' ? '❌ Not done (overdue)' : '⏳ Not done yet' };
 }
@@ -22,21 +23,22 @@ function taskState(task, now) {
 function taskBlock(task, now) {
   const state = taskState(task, now);
   const due = task.original_eta || task.eta;
-  const lines = [`${state.done ? '✅' : '❌'} ${task.title}`];
+  const lines = [`${state.done ? '✅' : state.excused ? '🌗' : '❌'} ${task.title}`];
   const description = clip(task.description);
   if (description) lines.push(`   ${description}`);
   lines.push(`   Due: ${formatChecklistDueAt(due)}`);
   if (task.original_eta && Date.parse(task.original_eta) !== Date.parse(task.eta)) lines.push(`   Revised ETA: ${formatChecklistDueAt(task.eta)}`);
   lines.push(`   ${state.label}`);
-  return { done: state.done, text: lines.join('\n') };
+  return { done: state.done, excused: state.excused, text: lines.join('\n') };
 }
 
 function checklistLine(item, now) {
   const status = getUnifiedWorkItemStatus({ ...item, kind: 'checklist' }, now, 'checklist');
   const time = item.due_at ? formatChecklistDueAt(item.due_at).split(' · ')[1] : null;
-  const mark = status === 'completed' ? '✅' : '❌';
-  const note = status === 'completed' ? '' : status === 'overdue' ? ' (not done)' : ' (pending)';
-  return { done: status === 'completed', text: `${mark} ${item.task}${time ? ` · ${time}` : ''}${note}` };
+  const excused = status === 'half_day';
+  const mark = status === 'completed' ? '✅' : excused ? '🌗' : '❌';
+  const note = status === 'completed' ? '' : excused ? ' (half day, not counted)' : status === 'overdue' ? ' (not done)' : ' (pending)';
+  return { done: status === 'completed', excused, text: `${mark} ${item.task}${time ? ` · ${time}` : ''}${note}` };
 }
 
 /**
@@ -63,13 +65,16 @@ export function formatDailyReport({ date, now, employees, tasks, checklist, olde
     if (!entry.tasks.length && !entry.checklist.length && !older) { idle.push(entry.name); continue; }
     const tasksDone = entry.tasks.filter((task) => task.done).length;
     const checklistDone = entry.checklist.filter((item) => item.done).length;
+    // Work excused by a half day is listed but left out of the scores.
+    const taskCount = entry.tasks.filter((task) => !task.excused).length;
+    const checklistCount = entry.checklist.filter((item) => !item.excused).length;
     Object.assign(totals, {
-      tasks: totals.tasks + entry.tasks.length,
+      tasks: totals.tasks + taskCount,
       tasksDone: totals.tasksDone + tasksDone,
-      checklist: totals.checklist + entry.checklist.length,
+      checklist: totals.checklist + checklistCount,
       checklistDone: totals.checklistDone + checklistDone,
     });
-    const counts = [entry.tasks.length && `Tasks ${tasksDone}/${entry.tasks.length} done`, entry.checklist.length && `Checklist ${checklistDone}/${entry.checklist.length} done`].filter(Boolean);
+    const counts = [taskCount && `Tasks ${tasksDone}/${taskCount} done`, checklistCount && `Checklist ${checklistDone}/${checklistCount} done`].filter(Boolean);
     const lines = [`*${entry.name}*${counts.length ? ` — ${counts.join(' · ')}` : ''}`];
     if (entry.tasks.length) lines.push('Tasks:', ...entry.tasks.map((task) => task.text));
     if (entry.checklist.length) lines.push('Checklist:', ...entry.checklist.map((item) => item.text));

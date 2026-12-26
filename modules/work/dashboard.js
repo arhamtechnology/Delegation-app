@@ -29,11 +29,11 @@ export async function loadDashboardData({ employee, client, signal } = {}) {
   };
 }
 
-const todayStatusPriority = { overdue: 0, pending: 1, completed: 2 };
+const todayStatusPriority = { overdue: 0, pending: 1, half_day: 2, completed: 3 };
 
 function getEffectiveTodayStatus(workItem, now = new Date()) {
   const status = getWorkItemStatus(workItem, now);
-  return status === 'completed' ? 'completed' : status === 'overdue' ? 'overdue' : 'pending';
+  return status in todayStatusPriority ? status : 'pending';
 }
 
 function sortTodaysWorkItems(workItems, now = new Date()) {
@@ -74,7 +74,7 @@ async function getUnifiedDashboardData({ now = new Date(), signal, client, emplo
 function withFms(metrics, fmsItems, now) {
   if (!fmsItems.length) return metrics;
   const fms = getWorkSummary(fmsItems, now);
-  return { ...metrics, total: metrics.total + fms.total, pending: metrics.pending + fms.pending, overdue: metrics.overdue + fms.overdue, completed: metrics.completed + fms.completed };
+  return { ...metrics, total: metrics.total + fms.total, pending: metrics.pending + fms.pending, overdue: metrics.overdue + fms.overdue, completed: metrics.completed + fms.completed, halfDay: (metrics.halfDay || 0) + fms.halfDay };
 }
 
 async function getTodayHolidayDates(today, { signal, client }) {

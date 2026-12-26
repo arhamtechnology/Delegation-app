@@ -82,7 +82,7 @@ export async function sendFmsAlerts(admin, transport, flow, now) {
   if (fmsFlowOf(flow.code)?.whatsapp === false) return 0;
   const [steps, open] = await Promise.all([
     loadSteps(admin, flow.code),
-    admin.from('fms_items').select('key,step,order_no,customer,ref,started_at,due_at,doer_id').eq('process', flow.code).is('done_at', null).eq('cancelled', false).limit(2000),
+    admin.from('fms_items').select('key,step,order_no,customer,ref,started_at,due_at,doer_id,half_day').eq('process', flow.code).is('done_at', null).eq('cancelled', false).limit(2000),
   ]);
   if (open.error) throw open.error;
   const alerts = await claim(admin, planFmsAlerts(open.data, steps, now));

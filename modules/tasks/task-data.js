@@ -5,8 +5,8 @@ import { getTaskDueDateTime, hasTaskDueTime } from '../work-model/work-items.mjs
 import { getTaskAssignee, isEligibleTaskAssignee } from '../identity/employee-directory';
 import { canViewTasks } from '../identity/roles.mjs';
 
-const taskListSelect = 'id,title,description,priority,status,eta,start_date,category,assignee_id,completed_at,created_at,assignee:employees!tasks_assignee_id_fkey(name)';
-const taskDetailSelect = 'id,title,description,priority,status,eta,start_date,category,instructions,proof_required,completion_notes,attachments,assignee_id,assigned_by_name,completed_at,created_at,updated_at,assignee:employees!tasks_assignee_id_fkey(name)';
+const taskListSelect = 'id,title,description,priority,status,eta,start_date,category,assignee_id,completed_at,created_at,half_day,assignee:employees!tasks_assignee_id_fkey(name)';
+const taskDetailSelect = 'id,title,description,priority,status,eta,start_date,category,instructions,proof_required,completion_notes,attachments,assignee_id,assigned_by_name,completed_at,created_at,updated_at,half_day,assignee:employees!tasks_assignee_id_fkey(name)';
 
 function dateInputToIso(value, endOfDay = false) {
   if (!value) return null;
@@ -28,8 +28,8 @@ function applyTaskFilters(query, { assigneeId, priority, status, etaFrom, etaTo,
   if (etaFrom) query = query.gte('eta', etaFrom);
   if (etaTo) query = query.lt('eta', etaTo);
   if (status === 'completed') query = completedTaskQuery(query);
-  if (status === 'overdue') query = activeTaskQuery(query).lt('eta', nowIso);
-  if (status === 'pending') query = activeTaskQuery(query).gte('eta', nowIso);
+  if (status === 'overdue') query = activeTaskQuery(query).eq('half_day', false).lt('eta', nowIso);
+  if (status === 'pending') query = activeTaskQuery(query).eq('half_day', false).gte('eta', nowIso);
   return query;
 }
 

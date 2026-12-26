@@ -95,6 +95,8 @@ export interface Task {
   category?: string;
   eta?: string;
   completed_at?: string;
+  // Due while the assignee is on a half day (computed by the database)
+  half_day?: boolean;
   completion_notes?: string | null;
   proof_required?: boolean;
   created_at: string;
@@ -123,4 +125,5 @@ export interface ChecklistItem {
   due_at: string | null;
   status: 'pending' | 'completed' | 'overdue' | 'deactivated';
   completed_at: string | null;
+  half_day: boolean;
 }

@@ -11,10 +11,11 @@ import { formatChecklistDueAt } from '../../modules/checklists/checklist-time';
 import { fmsItemLabel, fmsRefLabel } from '../../modules/work-model/fms-flows.mjs';
 
 const refreshMs = 60000;
-const statusLabels = { pending: 'Pending', overdue: 'Overdue', done: 'Done on time', late: 'Done late' };
+const statusLabels = { pending: 'Pending', overdue: 'Overdue', half_day: 'Half day', done: 'Done on time', late: 'Done late' };
 const statusTones = {
   pending: 'bg-muted text-foreground',
   overdue: 'bg-destructive/10 text-destructive',
+  half_day: 'bg-amber-100 text-amber-800',
   done: 'bg-brand-soft text-brand-dark',
   late: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
 };
@@ -99,7 +100,7 @@ export default function FmsView({ flow, initialData }) {
   const shown = useMemo(() => {
     const query = search.trim().toLowerCase();
     return items
-      .filter((item) => (view === 'open' ? ['pending', 'overdue'].includes(item.status) : view === 'overdue' ? item.status === 'overdue' : ['done', 'late'].includes(item.status)))
+      .filter((item) => (view === 'open' ? !item.done_at : ['overdue', 'half_day'].includes(view) ? item.status === view : ['done', 'late'].includes(item.status)))
       .filter((item) => step === 'all' || item.step === step)
       .filter((item) => !query || [item.order_no, item.customer, item.ref].some((value) => value?.toLowerCase().includes(query)))
       .sort((a, b) => (view === 'done' ? Date.parse(b.done_at) - Date.parse(a.done_at) : Date.parse(a.due_at) - Date.parse(b.due_at)));
@@ -111,7 +112,7 @@ export default function FmsView({ flow, initialData }) {
   return <AppShell title={flow.title} description={flow.description}>
     {!data ? (error ? <Surface><InlineError message={error} onRetry={load} /></Surface> : <ListSkeleton label={`Loading ${flow.title}…`} />) : <>
       <StatStrip items={[
-        { label: 'Open', value: items.filter((item) => ['pending', 'overdue'].includes(item.status)).length, status: 'pending' },
+        { label: 'Open', value: items.filter((item) => !item.done_at).length, status: 'pending' },
         { label: 'Overdue', value: items.filter((item) => item.status === 'overdue').length, status: 'overdue', tone: 'danger' },
         { label: 'Done (7 days)', value: finished.length, status: 'completed' },
         { label: 'On time (7 days)', value: onTime === null ? '–' : `${onTime}%`, icon: 'clock' },
@@ -126,7 +127,7 @@ export default function FmsView({ flow, initialData }) {
       <Surface>
         <InlineError message={error} onRetry={load} />
         <Toolbar search={<ToolbarSearch value={search} onChange={setSearch} placeholder={`Search ${fmsItemLabel(flow.process).toLowerCase()}, details`} />}>
-          <FilterSelect label="Show" value={view} onChange={setView}><option value="open">Open</option><option value="overdue">Overdue</option><option value="done">Done (7 days)</option></FilterSelect>
+          <FilterSelect label="Show" value={view} onChange={setView}><option value="open">Open</option><option value="overdue">Overdue</option><option value="half_day">Half day</option><option value="done">Done (7 days)</option></FilterSelect>
           <FilterSelect label="Step" value={step} onChange={setStep}><option value="all">All steps</option>{data.steps.map((row) => <option key={row.code} value={row.code}>{row.name}</option>)}</FilterSelect>
         </Toolbar>
         {!shown.length ? <ListEmpty title={view === 'done' ? 'Nothing finished in the last 7 days' : 'No open work'} description="New work from the ERP appears here within a minute." /> : <div className="overflow-x-auto">
@@ -143,6 +144,7 @@ export default function FmsView({ flow, initialData }) {
               <td className="max-w-[240px] px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.due_at)}<FollowUpEtaNote followUp={item.etaFollowUp} /></td>
               <td className="px-2 py-2.5 whitespace-nowrap">
                 <span className={cn('inline-flex rounded-full px-2 py-0.5 text-[12.5px] font-medium', statusTones[item.status])}>{statusLabels[item.status]}</span>
+                {item.done_at && item.half_day && <div className="text-[12.5px] text-muted-foreground">Due on a half day</div>}
                 {item.done_at && <div className="text-[12.5px] text-muted-foreground">{formatChecklistDueAt(item.done_at)}</div>}
               </td>
               {view !== 'done' && <td className="px-2 py-2.5 text-right"><Button variant="outline" size="sm" className="h-8" onClick={() => setFollowUpWork({ kind: 'fms', id: item.key, title: `${item.stepName} · ${item.order_no}`, etaFollowUp: item.etaFollowUp })}>Follow up</Button></td>}

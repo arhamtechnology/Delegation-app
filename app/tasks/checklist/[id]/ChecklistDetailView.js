@@ -22,11 +22,12 @@ import { loadChecklistDetail } from '../../../../modules/checklists/checklist-pa
 import { isProofUpdate, taskHasProof } from '../../../../modules/work/task-proofs';
 import { ProofDialog, ProofPanel, ProofRequirementSelect, ProofThumb } from '../../../../components/TaskProof';
 
-const statusLabels = { pending: 'Pending', overdue: 'Overdue', completed: 'Completed', deactivated: 'Deactivated' };
+const statusLabels = { pending: 'Pending', overdue: 'Overdue', half_day: 'Half day', completed: 'Completed', deactivated: 'Deactivated' };
 const statusNotes = {
   completed: 'This checklist item has been completed.',
   deactivated: 'Deactivated because its date is a non-working day.',
   overdue: 'The due time has passed and it is not complete.',
+  half_day: 'Due while the employee is away on a half day, so it does not count against them.',
   pending: 'Due today or in the future.',
 };
 
@@ -144,7 +145,7 @@ export default function ChecklistDetailView({ id, initialData, initialEmployee }
             <Property label="Proof">{canManage ? <ProofRequirementSelect value={proofRequired} saving={proofSaving} onChange={changeProofRequired} label="Proof requirement for this recurring checklist" /> : proofRequired ? 'Mandatory' : 'Optional'}</Property>
           </PropertyList>
         </Surface>
-        <Surface className="empty:hidden"><FollowUpEtaPanel work={{ kind: 'checklist', id: item.id, title: item.task }} canFollowUp={canManage && ['pending', 'overdue'].includes(status)} /></Surface>
+        <Surface className="empty:hidden"><FollowUpEtaPanel work={{ kind: 'checklist', id: item.id, title: item.task }} canFollowUp={canManage && ['pending', 'overdue', 'half_day'].includes(status)} /></Surface>
         {(canComplete || proofs.length > 0) && <Surface>{canComplete
           ? <ProofPanel proofs={proofs} onAdd={() => setProofMode('attach')} hint={proofRequired ? 'Proof is mandatory. Add a screenshot before completing this item.' : undefined} />
           : <div className="grid gap-2 p-3"><h2 className="text-[14px] font-semibold text-foreground">Proof screenshots</h2><div className="flex flex-wrap gap-2">{proofs.map((proof) => <ProofThumb key={proof.id} path={proof.proof_url} />)}</div></div>}</Surface>}

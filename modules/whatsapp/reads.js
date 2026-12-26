@@ -1,3 +1,4 @@
+import { halfDayLabels } from '../checklists/calendar-leave.mjs';
 import { formatChecklistDueAt } from '../checklists/checklist-time';
 import { getWorkspaceDate } from '../../lib/business-time';
 import { addFollowUpMetadata } from '../work-model/follow-up-tasks.mjs';
@@ -11,7 +12,7 @@ import { formatDailyReport } from './daily-report.mjs';
 import { formatPersonFullReport } from './person-report.mjs';
 import { formatDailyUpdate } from './updates.mjs';
 
-const checklistSelect = 'id,short_code,task,due_date,due_at,status,completed_at,employee_id,employee:employees!checklist_items_employee_id_fkey(name),template:checklist_templates!checklist_items_template_id_fkey(frequency,proof_required)';
+const checklistSelect = 'id,short_code,task,due_date,due_at,status,completed_at,half_day,employee_id,employee:employees!checklist_items_employee_id_fkey(name),template:checklist_templates!checklist_items_template_id_fkey(frequency,proof_required)';
 const templateSelect = 'id,short_code,task,frequency,weekday,day_of_month,monthly_days,start_date,due_time,active,proof_required,employee:employees!checklist_templates_employee_id_fkey(name)';
 const pageSize = 1000;
 
@@ -45,7 +46,7 @@ export async function findTasks(admin, assignees, input, options = {}) {
     query = query.eq('assignee_id', employee.id);
   }
   if (['open', 'overdue', 'followup', 'delayed', 'submitted'].includes(status)) query = query.not('status', 'in', openStatusFilter).is('completed_at', null);
-  if (status === 'overdue') query = query.lt('eta', nowIso);
+  if (status === 'overdue') query = query.eq('half_day', false).lt('eta', nowIso);
   if (['followup', 'delayed', 'submitted'].includes(status)) query = query.eq('status', status);
   if (status === 'completed') query = query.or('status.eq.closed,completed_at.not.is.null');
   if (status === 'cancelled') query = query.eq('status', 'not_required');
@@ -87,7 +88,7 @@ export async function getSummary(admin, assignees, input) {
   const resolved = await resolveEmployee(input.assignee, assignees);
   if (resolved.error) return resolved.error;
   const employee = resolved.employee || null;
-  let openQuery = admin.from('tasks').select('status,eta,completed_at,assignee_id').not('status', 'in', openStatusFilter).is('completed_at', null).limit(5000);
+  let openQuery = admin.from('tasks').select('status,eta,completed_at,half_day,assignee_id').not('status', 'in', openStatusFilter).is('completed_at', null).limit(5000);
   let doneQuery = admin.from('tasks').select('id', { count: 'exact', head: true }).gte('completed_at', new Date(now.getTime() - 7 * 86400000).toISOString());
   if (employee) {
     openQuery = openQuery.eq('assignee_id', employee.id);
@@ -96,7 +97,7 @@ export async function getSummary(admin, assignees, input) {
   const today = getWorkspaceDate(now);
   const weekAgo = new Date(now.getTime() - 7 * 86400000).toISOString();
   // Checklist work counts too: it is most of what the dashboard shows as overdue or pending.
-  let checklistOpenQuery = admin.from('checklist_items').select('status,completed_at,due_at,due_date,employee_id').neq('status', 'deactivated').neq('status', 'completed').is('completed_at', null).lte('due_date', today).limit(5000);
+  let checklistOpenQuery = admin.from('checklist_items').select('status,completed_at,half_day,due_at,due_date,employee_id').neq('status', 'deactivated').neq('status', 'completed').is('completed_at', null).lte('due_date', today).limit(5000);
   let checklistDoneQuery = admin.from('checklist_items').select('id', { count: 'exact', head: true }).gte('completed_at', weekAgo);
   if (employee) {
     checklistOpenQuery = checklistOpenQuery.eq('employee_id', employee.id);
@@ -134,14 +135,15 @@ export async function buildDailyUpdate(admin, { date, employee } = {}) {
   const nowIso = now.toISOString();
   const forEmployee = (query) => (employee ? query.eq('assignee_id', employee.id) : query);
   const openTasks = (scope) => scope(forEmployee(admin.from('tasks').select(taskSelect).not('status', 'in', openStatusFilter).is('completed_at', null))).order('eta').limit(100);
-  let checklistQuery = admin.from('checklist_items').select('status,completed_at,due_at,due_date').eq('due_date', day).neq('status', 'deactivated').limit(1000);
+  let checklistQuery = admin.from('checklist_items').select('status,completed_at,half_day,due_at,due_date').eq('due_date', day).neq('status', 'deactivated').limit(1000);
   if (employee) checklistQuery = checklistQuery.eq('employee_id', employee.id);
 
-  const [created, completed, dueOpen, overdue, followup, remarks, checklistRows] = await Promise.all([
+  const [created, completed, dueOpen, overdue, halfDay, followup, remarks, checklistRows] = await Promise.all([
     forEmployee(admin.from('tasks').select(taskSelect).gte('created_at', start).lt('created_at', end)).order('created_at').limit(100),
     forEmployee(admin.from('tasks').select(taskSelect).gte('completed_at', start).lt('completed_at', end)).order('completed_at').limit(100),
-    openTasks((query) => query.gte('eta', day === today ? nowIso : start).lt('eta', end)),
-    openTasks((query) => query.lt('eta', nowIso)),
+    openTasks((query) => query.eq('half_day', false).gte('eta', day === today ? nowIso : start).lt('eta', end)),
+    openTasks((query) => query.eq('half_day', false).lt('eta', nowIso)),
+    openTasks((query) => query.eq('half_day', true).gte('eta', start).lt('eta', end)),
     openTasks((query) => query.eq('status', 'followup')),
     loadRemarks(
       admin,
@@ -150,13 +152,13 @@ export async function buildDailyUpdate(admin, { date, employee } = {}) {
     ),
     checklistQuery,
   ]);
-  for (const result of [created, completed, dueOpen, overdue, followup, checklistRows]) if (result.error) throw result.error;
+  for (const result of [created, completed, dueOpen, overdue, halfDay, followup, checklistRows]) if (result.error) throw result.error;
 
-  const counts = { done: 0, pending: 0, overdue: 0 };
+  const counts = { done: 0, pending: 0, overdue: 0, halfDay: 0 };
   for (const item of checklistRows.data || []) {
     const status = getUnifiedWorkItemStatus({ ...item, kind: 'checklist' }, now, 'checklist');
     if (status === 'completed') counts.done += 1;
-    else counts[status === 'overdue' ? 'overdue' : 'pending'] += 1;
+    else counts[status === 'half_day' ? 'halfDay' : status === 'overdue' ? 'overdue' : 'pending'] += 1;
   }
 
   return formatDailyUpdate({
@@ -167,6 +169,7 @@ export async function buildDailyUpdate(admin, { date, employee } = {}) {
     completed: completed.data || [],
     dueOpen: dueOpen.data || [],
     overdue: overdue.data || [],
+    halfDay: halfDay.data || [],
     followup: followup.data || [],
     remarks: remarks.filter((remark) => remark.remark),
     checklist: counts,
@@ -182,7 +185,7 @@ export async function findChecklistItems(admin, assignees, { assignee, status, d
   let query = admin.from('checklist_items').select(checklistSelect).neq('status', 'deactivated').order('due_at', { ascending: true }).limit(200);
   if (resolved.employee) query = query.eq('employee_id', resolved.employee.id);
   if (status === 'overdue') {
-    query = query.neq('status', 'completed').is('completed_at', null).or(`due_at.lt.${nowIso},and(due_at.is.null,due_date.lt.${today})`);
+    query = query.eq('half_day', false).neq('status', 'completed').is('completed_at', null).or(`due_at.lt.${nowIso},and(due_at.is.null,due_date.lt.${today})`);
   } else {
     query = query.eq('due_date', date || today);
   }
@@ -260,7 +263,7 @@ export async function listLeaves(admin, assignees, { assignee } = {}) {
   const today = getWorkspaceDate(new Date());
   const resolved = await resolveEmployee(assignee, assignees);
   if (resolved.error) return resolved.error;
-  let leaveQuery = admin.from('employee_non_working_days').select('non_working_date,employee_id,employee:employees!employee_non_working_days_employee_id_fkey(name)').eq('reason', 'employee_leave').gte('non_working_date', today).order('non_working_date').limit(100);
+  let leaveQuery = admin.from('employee_non_working_days').select('non_working_date,half,employee_id,employee:employees!employee_non_working_days_employee_id_fkey(name)').in('reason', ['employee_leave', 'half_day']).gte('non_working_date', today).order('non_working_date').limit(100);
   if (resolved.employee) leaveQuery = leaveQuery.eq('employee_id', resolved.employee.id);
   const [leaves, holidays] = await Promise.all([
     leaveQuery,
@@ -268,7 +271,7 @@ export async function listLeaves(admin, assignees, { assignee } = {}) {
   ]);
   if (leaves.error) throw leaves.error;
   if (holidays.error) throw holidays.error;
-  const leaveLines = (leaves.data || []).map((row) => `${row.employee?.name || '-'}: leave ${row.non_working_date}`);
+  const leaveLines = (leaves.data || []).map((row) => `${row.employee?.name || '-'}: ${row.half ? `half day (${halfDayLabels[row.half].toLowerCase()})` : 'leave'} ${row.non_working_date}`);
   const holidayLines = resolved.employee ? [] : (holidays.data || []).map((row) => `Holiday ${row.holiday_date}: ${row.name}`);
   const lines = [...leaveLines, ...holidayLines];
   return lines.length ? formatList(lines) : 'No upcoming leaves or holidays.';
@@ -298,15 +301,17 @@ export async function getTodayWork(admin, assignees, { assignee, status, offers 
   if (tasks.error) throw tasks.error;
   if (checklist.error) throw checklist.error;
 
-  const items = [
+  const allItems = [
     ...(tasks.data || []).map((task) => ({ who: task.assignee?.name || '-', title: task.title, due: formatChecklistDueAt(task.eta), day: getWorkspaceDate(new Date(task.eta)), checklist: false, status: getUnifiedWorkItemStatus(task, now, 'task') })),
     ...(checklist.data || []).map((item) => ({ who: item.employee?.name || '-', title: item.task, due: item.due_at ? formatChecklistDueAt(item.due_at) : item.due_date, day: item.due_date, checklist: true, status: getUnifiedWorkItemStatus({ ...item, kind: 'checklist' }, now, 'checklist') })),
-  ].filter((item) => statuses.includes(item.status));
+  ];
+  const items = allItems.filter((item) => statuses.includes(item.status));
+  const halfDay = allItems.filter((item) => item.status === 'half_day' && item.day === today).length;
   // The list is today's work; older overdue items are only counted so they are not lost.
   const earlierOverdue = items.filter((item) => item.status === 'overdue' && item.day < today).length;
   const offerFullReport = Boolean(offers && employee && earlierOverdue && statuses.includes('overdue'));
   if (offerFullReport) offers.push({ kind: 'person_report', employeeId: employee.id, name: employee.name, label: `Full report for ${employee.name}` });
-  return formatTodayWork({ items: items.filter((item) => item.day === today), statuses, person: employee?.name, earlierOverdue, offerFullReport });
+  return formatTodayWork({ items: items.filter((item) => item.day === today), statuses, person: employee?.name, earlierOverdue, halfDay, offerFullReport });
 }
 
 const whenMs = (value) => { const time = Date.parse(value); return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time; };
@@ -342,6 +347,7 @@ export async function getPersonFullReport(admin, employee) {
     date: today,
     overdue: open.filter((item) => item.status === 'overdue'),
     pending: open.filter((item) => item.status === 'pending'),
+    halfDay: open.filter((item) => item.status === 'half_day'),
     completed,
   });
 }
@@ -377,8 +383,8 @@ export async function getDashboardStats(admin, assignees, { assignee } = {}) {
   });
 }
 
-const reportTaskSelect = 'id,title,description,status,eta,original_eta,completed_at,assignee_id,assignee:employees!tasks_assignee_id_fkey(name)';
-const reportChecklistSelect = 'id,task,status,due_date,due_at,completed_at,employee_id,employee:employees!checklist_items_employee_id_fkey(name)';
+const reportTaskSelect = 'id,title,description,status,eta,original_eta,completed_at,half_day,assignee_id,assignee:employees!tasks_assignee_id_fkey(name)';
+const reportChecklistSelect = 'id,task,status,due_date,due_at,completed_at,half_day,employee_id,employee:employees!checklist_items_employee_id_fkey(name)';
 
 /**
  * The full 6 PM report: per employee, every task due today, still-open older tasks and tasks
@@ -394,7 +400,7 @@ export async function getDailyReport(admin, assignees, now = new Date()) {
     tasks(admin.from('tasks').select(reportTaskSelect).lt('eta', start).neq('status', 'closed').is('completed_at', null)),
     tasks(admin.from('tasks').select(reportTaskSelect).gte('completed_at', start).lt('completed_at', end)),
     loadEveryPage(() => admin.from('checklist_items').select(reportChecklistSelect).eq('due_date', today).neq('status', 'deactivated').order('due_at').order('id')),
-    loadEveryPage(() => admin.from('checklist_items').select('employee_id').lt('due_date', today).neq('status', 'deactivated').neq('status', 'completed').is('completed_at', null).order('id')),
+    loadEveryPage(() => admin.from('checklist_items').select('employee_id').eq('half_day', false).lt('due_date', today).neq('status', 'deactivated').neq('status', 'completed').is('completed_at', null).order('id')),
   ]);
   for (const result of [dueToday, openEarlier, doneToday]) if (result.error) throw result.error;
   const allTasks = [...new Map([...openEarlier.data, ...dueToday.data, ...doneToday.data].map((task) => [task.id, task])).values()];

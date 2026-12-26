@@ -1,7 +1,7 @@
 'use client';
 
 import { FollowUpEtaNote } from './FollowUpEta';
-import { ListGroup, MetaChip, PersonChip, WorkRow, WorkColumnsHeader } from './Workflow';
+import { HalfDayNote, ListGroup, MetaChip, PersonChip, WorkRow, WorkColumnsHeader } from './Workflow';
 import { cn } from '@/lib/utils';
 import { formatChecklistDueAt } from '../modules/checklists/checklist-data';
 import { formatTaskDeadline } from '../modules/tasks/task-data';
@@ -11,6 +11,7 @@ import { sortWorkItemsChronologically } from '../modules/work-model/work-items.m
 export const workStatusGroups = [
   { status: 'overdue', title: 'Overdue' },
   { status: 'pending', title: 'Pending' },
+  { status: 'half_day', title: 'Half day' },
   { status: 'completed', title: 'Completed' },
 ];
 
@@ -32,7 +33,7 @@ export function markWorkItemCompleted(workItem) {
 }
 
 export function groupWorkItems(workItems) {
-  const groups = { overdue: [], pending: [], completed: [] };
+  const groups = { overdue: [], pending: [], half_day: [], completed: [] };
   sortWorkItemsChronologically(workItems).forEach((workItem) => {
     const status = getWorkItemStatus(workItem);
     if (groups[status]) groups[status].push(workItem);
@@ -55,7 +56,7 @@ export function WorkItemRow({ workItem, showAssignee = true, canComplete, comple
     priority={workItem.priority}
     title={workItem.title}
     subtitle={showAssignee ? (assignedBy ? `${assignedBy} → ${assignee}` : assignee) : undefined}
-    annotation={<>{annotation}<FollowUpEtaNote followUp={workItem.etaFollowUp} /></>}
+    annotation={<>{annotation}{workItem.half_day && !workItem.isFollowUp && <HalfDayNote />}<FollowUpEtaNote followUp={workItem.etaFollowUp} /></>}
     note={!showAssignee && assignedBy ? `From ${assignedBy}` : undefined}
     onStatusClick={completable ? () => onComplete(workItem) : undefined}
     statusBusy={completing === workItem.id}

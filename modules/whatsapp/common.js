@@ -2,7 +2,7 @@ import { canManageWork, canViewChecklists, canViewTasks, canViewFms } from '../i
 import { getWorkspaceDate, localDateTimeToIso } from '../../lib/business-time';
 
 // Shared by the read handlers and the proposal builders.
-export const taskSelect = 'id,short_code,title,status,priority,eta,original_eta,completed_at,proof_required,assignee_id,assignee:employees!tasks_assignee_id_fkey(name)';
+export const taskSelect = 'id,short_code,title,status,priority,eta,original_eta,completed_at,half_day,proof_required,assignee_id,assignee:employees!tasks_assignee_id_fkey(name)';
 export const openStatusFilter = '(closed,not_required)';
 export const defaultDueTime = '18:30';
 

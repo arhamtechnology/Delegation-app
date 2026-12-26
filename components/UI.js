@@ -10,6 +10,7 @@ import { formatTaskDeadline, getTaskStatus } from '../modules/tasks/task-data';
 export const statusMeta = {
   pending: { label: 'Pending', tone: 'purple', icon: 'clock' },
   overdue: { label: 'Overdue', tone: 'red', icon: 'warning' },
+  half_day: { label: 'Half day', tone: 'orange', icon: 'calendar' },
   completed: { label: 'Completed', tone: 'green', icon: 'checkCircle' },
   deactivated: { label: 'Deactivated', tone: 'slate', icon: 'close' },
 };

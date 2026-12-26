@@ -1,3 +1,5 @@
+export const halfDayLabels = { first: 'First half', second: 'Second half' };
+
 const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export function normalizeLeaveDate(value) {

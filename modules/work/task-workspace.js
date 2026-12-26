@@ -9,7 +9,7 @@ import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
 import { getWorkItemStatus } from '../work-model/work-items.mjs';
 import { WORK_PAGE_SIZE } from '../work-model/work-list.mjs';
 
-export const workStatuses = ['pending', 'overdue', 'completed'];
+export const workStatuses = ['pending', 'overdue', 'half_day', 'completed'];
 const workTypes = ['task', 'checklist'];
 const workPriorities = ['critical', 'high', 'normal'];
 
@@ -66,9 +66,9 @@ export async function loadTasksWorkspace({ employee, client }) {
   return { data: { role: employee.role, tasksOnly: workspaceRole(employee) === 'ea_pallavi', employeeId: employee.id, employees: employeeResponse.data || [] }, error: null };
 }
 
-// Each status section (overdue / pending / completed) pages on its own.
+// Each status section (overdue / pending / half day / completed) pages on its own.
 export const SECTION_PAGE_SIZE = 20;
-export const taskSectionStatuses = ['overdue', 'pending', 'completed'];
+export const taskSectionStatuses = ['overdue', 'pending', 'half_day', 'completed'];
 
 export async function loadTasksPage({ role, employeeId, filters, page = 0, pageSize = WORK_PAGE_SIZE, withSummary = true, search = '', client, signal }) {
   if (workspaceRole({ id: employeeId, role }) === 'ea_pallavi') filters = { ...filters, workType: 'task' };

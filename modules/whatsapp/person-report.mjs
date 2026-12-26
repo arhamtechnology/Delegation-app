@@ -2,7 +2,7 @@ import { reportChunkChars } from './daily-report.mjs';
 
 // The full report for one person, sent after the director agrees to see it in chat.
 // Items are { title, checklist, due, done } already sorted and formatted (12-hour times) by reads.js.
-const sectionLimits = { overdue: 40, pending: 30, completed: 30 };
+const sectionLimits = { overdue: 40, pending: 30, half_day: 30, completed: 30 };
 
 function shortDate(dateValue) {
   const [year, month, day] = dateValue.split('-').map(Number);
@@ -14,13 +14,14 @@ const clipTitle = (title) => { const chars = Array.from(String(title || '')); re
 const line = (item, kind) => `• ${clipTitle(item.title)}${item.checklist ? ' (checklist)' : ''} — ${kind === 'completed' ? `done ${item.done}` : item.due}`;
 
 /** @returns {string[]} one or more WhatsApp messages */
-export function formatPersonFullReport({ person, date, overdue, pending, completed }) {
-  const header = `📋 Full report — ${person} · ${shortDate(date)}\nOverdue ${overdue.length} · Pending ${pending.length} · Completed today ${completed.length}`;
-  if (!overdue.length && !pending.length && !completed.length) return [`${header}\n\nNothing overdue, pending or completed today.`];
+export function formatPersonFullReport({ person, date, overdue, pending, halfDay = [], completed }) {
+  const header = `📋 Full report — ${person} · ${shortDate(date)}\nOverdue ${overdue.length} · Pending ${pending.length}${halfDay.length ? ` · Half day ${halfDay.length}` : ''} · Completed today ${completed.length}`;
+  if (!overdue.length && !pending.length && !halfDay.length && !completed.length) return [`${header}\n\nNothing overdue, pending or completed today.`];
 
   const sections = [
     { title: 'Overdue', kind: 'overdue', items: overdue },
     { title: 'Pending', kind: 'pending', items: pending },
+    { title: 'Half day (not counted)', kind: 'half_day', items: halfDay },
     { title: 'Completed today', kind: 'completed', items: completed },
   ].filter((section) => section.items.length);
 

@@ -12,6 +12,7 @@ export interface FmsWorkItem {
   status: 'pending' | 'completed';
   eta: string;
   completed_at: string | null;
+  half_day: boolean;
 }
 
 // A doer's FMS steps (ERP sales orders, toll-free job cards, lead follow-ups), as on the web dashboard
@@ -23,7 +24,7 @@ export async function getFmsWorkItems(employeeId: string): Promise<FmsWorkItem[]
   const startOfToday = new Date(`${today}T00:00:00+05:30`).toISOString();
   const [steps, items] = await Promise.all([
     supabase.from('fms_steps').select('process,code,name,eta_minutes,doer_id'),
-    supabase.from('fms_items').select('key,process,step,order_no,customer,started_at,due_at,doer_id,done_at')
+    supabase.from('fms_items').select('key,process,step,order_no,customer,started_at,due_at,doer_id,done_at,half_day')
       .eq('cancelled', false).or(`done_at.is.null,done_at.gte.${startOfToday}`).order('started_at').limit(500),
   ]);
   if (steps.error || items.error) {
@@ -46,6 +47,7 @@ export async function getFmsWorkItems(employeeId: string): Promise<FmsWorkItem[]
       status: item.done_at ? 'completed' as const : 'pending' as const,
       eta: item.due_at ? new Date(item.due_at).toISOString() : new Date(Date.parse(item.started_at) + step.eta_minutes * 60000).toISOString(),
       completed_at: item.done_at,
+      half_day: item.half_day,
     }];
   });
 }

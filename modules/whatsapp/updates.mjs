@@ -44,17 +44,18 @@ function clip(text, length = 120) {
 }
 
 /**
- * @param {{ date: string, isToday: boolean, employeeName?: string, created: any[], completed: any[], dueOpen: any[], overdue: any[], followup: any[], remarks: any[], checklist?: { done: number, pending: number, overdue: number } }} data
+ * @param {{ date: string, isToday: boolean, employeeName?: string, created: any[], completed: any[], dueOpen: any[], overdue: any[], halfDay?: any[], followup: any[], remarks: any[], checklist?: { done: number, pending: number, overdue: number, halfDay?: number } }} data
  */
-export function formatDailyUpdate({ date, isToday, employeeName, created, completed, dueOpen, overdue, followup, remarks, checklist }) {
+export function formatDailyUpdate({ date, isToday, employeeName, created, completed, dueOpen, overdue, halfDay = [], followup, remarks, checklist }) {
   const header = `📋 Updates for ${isToday ? 'today, ' : ''}${formatDay(date)}${employeeName ? ` — ${employeeName}` : ''}`;
   const totals = `Assigned ${created.length} · Completed ${completed.length} · Due & open ${dueOpen.length} · Overdue ${overdue.length} · Follow-up ${followup.length}`;
-  const checklistLine = checklist ? `Checklist: done ${checklist.done} · pending ${checklist.pending} · overdue ${checklist.overdue}` : null;
+  const checklistLine = checklist ? `Checklist: done ${checklist.done} · pending ${checklist.pending} · overdue ${checklist.overdue}${checklist.halfDay ? ` · half day ${checklist.halfDay}` : ''}` : null;
   const sections = [
     section('Assigned', created, (task) => `• ${clip(task.title, 50)} → ${who(task)}, due ${formatChecklistDueAt(task.eta)}`),
     section('Completed', completed, (task) => `• ${clip(task.title, 50)} — ${who(task)}${task.eta && Date.parse(task.completed_at) > Date.parse(task.eta) ? ' (late)' : ''}`),
     section(isToday ? 'Due today, still open' : 'Was due, still open', dueOpen, (task) => `• ${clip(task.title, 50)} — ${who(task)}, ${formatChecklistDueAt(task.eta)}`),
     section('Overdue now', overdue, (task) => `• ${clip(task.title, 50)} — ${who(task)}, was due ${formatChecklistDueAt(task.eta)}`),
+    section('Due during half-day leave', halfDay, (task) => `• ${clip(task.title, 50)} — ${who(task)}, due ${formatChecklistDueAt(task.eta)}`),
     section('In follow-up', followup, (task) => `• ${clip(task.title, 50)} — ${who(task)}, due ${formatChecklistDueAt(task.eta)}`),
     section('Remarks', remarks, (update) => `• ${update.authorName || 'Someone'} on ${clip(update.task?.title || 'a task', 40)}: "${clip(update.remark, 100)}"`),
   ].filter(Boolean);

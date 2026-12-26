@@ -8,7 +8,7 @@ export async function getFmsWorkItems({ employeeId, today, client, signal }) {
   const db = client || supabaseBrowser();
   const startOfToday = new Date(localDateTimeToIso(today, '00:00')).toISOString();
   let steps = db.from('fms_steps').select('process,code,name,eta_minutes,doer_id');
-  let items = db.from('fms_items').select('key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at')
+  let items = db.from('fms_items').select('key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at,half_day')
     .eq('cancelled', false).or(`done_at.is.null,done_at.gte.${startOfToday}`).order('started_at').limit(500);
   if (signal) {
     steps = steps.abortSignal(signal);
@@ -32,6 +32,7 @@ export async function getFmsWorkItems({ employeeId, today, client, signal }) {
       category: fmsFlowTitle(item.process),
       priority: 'normal',
       status: item.done_at ? 'completed' : 'pending',
+      half_day: item.half_day,
       eta,
       dueDate: eta,
       completed_at: item.done_at,

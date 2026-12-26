@@ -4,9 +4,9 @@ import { canManageCalendar } from '../modules/checklists/checklist-permissions.m
 import { useEffect, useState } from 'react';
 import { Icon } from './Icons';
 import { Loader, Spinner } from './Loader';
-import { EmptyState, Modal, SectionHeader } from './UI';
+import { EmptyState, Modal, SectionHeader, toneClasses } from './UI';
 import { getAccessToken, getCurrentEmployee } from '../modules/identity/auth';
-import { classifyEmployeeLeave } from '../modules/checklists/calendar-leave.mjs';
+import { classifyEmployeeLeave, halfDayLabels } from '../modules/checklists/calendar-leave.mjs';
 import { formatEmployeeId } from '../modules/checklists/checklist-data';
 import { workspaceTimeZone, getWorkspaceDate, getTodayInIndia } from '../lib/business-time';
 import { supabaseBrowser } from '../lib/supabase-browser';
@@ -27,8 +27,9 @@ function getEmployeeInitials(name) {
   return `${words[0][0]}${words[1][0]}`.toUpperCase();
 }
 
-function sortTodayLeaveEntries(entries) {
-  return [...entries].sort((left, right) => left.employeeName.localeCompare(right.employeeName, undefined, { sensitivity: 'base' }));
+// Today's list has one date, so this sorts it by name; the upcoming list goes nearest date first.
+function sortLeaveEntries(entries) {
+  return [...entries].sort((left, right) => left.dateValue.localeCompare(right.dateValue) || left.employeeName.localeCompare(right.employeeName, undefined, { sensitivity: 'base' }));
 }
 
 function sortEarlierLeaveEntries(entries) {
@@ -63,11 +64,17 @@ function DateChips({ dates, onRemove }) {
   return dates.length ? <div className="non-working-day-date-chips">{dates.map((date) => <span className="non-working-day-date-chip" key={date}>{formatSelectedDate(date)}<button type="button" aria-label={`Remove ${formatSelectedDate(date)}`} onClick={() => onRemove(date)}>×</button></span>)}</div> : <small className="field-help">No dates selected yet.</small>;
 }
 
-function EmployeeLeaveModal({ open, leaveWorkingEmployees, leaveEmployeeId, onLeaveEmployeeChange, leaveDates, leaveDateInput, onLeaveDateInputChange, onAddLeaveDate, onRemoveLeaveDate, onSave, saving, error, onClose }) {
+const leaveTypeLabel = (group) => (group.half ? `Half day · ${halfDayLabels[group.half]}` : 'Employee Leave');
+
+function LeaveRows({ entries, showDate = false, onEdit, onRemove }) {
+  return <div className="employee-leave-list employee-leave-today-list">{entries.map(({ group, dateValue, employeeName }) => <div className="employee-leave-row employee-leave-today-row" key={`${group.employeeId}-${dateValue}-${group.half || 'full'}`}><div className="employee-leave-person"><span className="employee-leave-avatar" aria-hidden="true">{getEmployeeInitials(employeeName)}</span><div className="employee-leave-copy"><strong>{employeeName}</strong><span>{showDate ? formatSelectedDate(dateValue) : 'Employee'}</span></div></div><span className={`badge ${group.half ? toneClasses.orange : 'badge-blue'} employee-leave-type`}>{leaveTypeLabel(group)}</span><div className="employee-leave-actions">{!group.half && <button className="button button-ghost button-small" type="button" onClick={() => onEdit(group)}>Edit</button>}<button className="button button-ghost button-small" type="button" onClick={() => onRemove(group, dateValue)}>Remove</button></div></div>)}</div>;
+}
+
+function EmployeeLeaveModal({ open, dayType, onDayTypeChange, editing, leaveWorkingEmployees, leaveEmployeeId, onLeaveEmployeeChange, leaveDates, leaveDateInput, onLeaveDateInputChange, onAddLeaveDate, onRemoveLeaveDate, onSave, saving, error, onClose }) {
   if (!open) return null;
   return <Modal open={open} title="Employee Leave" description="Select an employee and the dates they will be away." onClose={onClose}>
     <div className="non-working-day-form">
-      <div className="field"><label htmlFor="non-working-day-reason">Reason<span>*</span></label><div id="non-working-day-reason" className="input employee-leave-reason" aria-readonly="true">Employee Leave</div></div>
+      <div className="field"><label htmlFor="non-working-day-type">Leave type<span>*</span></label><select id="non-working-day-type" className="input" value={dayType} disabled={editing} onChange={(event) => onDayTypeChange(event.target.value)}><option value="full">Full day</option><option value="first">Half day: first half (until 2:00 PM)</option><option value="second">Half day: second half (after 2:00 PM)</option></select>{dayType !== 'full' && <small className="field-help">Work due in this half is marked Half day and does not count against the employee in MIS. Work due in the other half counts as usual.</small>}</div>
       <section className="non-working-day-config"><div className="field"><label htmlFor="non-working-day-employee">Employee<span>*</span></label><select id="non-working-day-employee" className="input" value={leaveEmployeeId} onChange={(event) => onLeaveEmployeeChange(event.target.value)}><option value="">Select employee</option>{leaveWorkingEmployees.map((employee) => <option value={employee.id} key={employee.id}>{employee.name}</option>)}</select></div><div className="field"><label htmlFor="non-working-day-leave-date">Dates<span>*</span></label><div className="non-working-day-add-date"><input id="non-working-day-leave-date" className="input" type="date" value={leaveDateInput} onChange={onLeaveDateInputChange} /><button className="button button-ghost button-small" type="button" onClick={onAddLeaveDate}>+ Add date</button></div><DateChips dates={leaveDates} onRemove={onRemoveLeaveDate} /></div><button className="button button-primary" type="button" onClick={onSave} disabled={saving || !leaveEmployeeId || !leaveDates.length}>{saving ? <><Spinner />Saving...</> : 'Save leave dates'}</button></section>
       {error && <div className="form-error" role="alert"><Icon name="warning" size={16} />{error}</div>}
     </div>
@@ -85,7 +92,7 @@ function EarlierLeaveModal({ open, entries, totalCount, search, fromDate, toDate
     <div className="earlier-leave-summary"><strong>Earlier leave records <span>{totalCount}</span></strong>{entries.length !== totalCount && <small>{entries.length} matching {entries.length === 1 ? 'record' : 'records'}</small>}</div>
     {visibleEntries.length ? <div className="earlier-leave-table" role="table" aria-label="Earlier leave records">
       <div className="earlier-leave-table-heading" role="row"><span>Employee</span><span>From</span><span>To</span><span>Days</span><span>Leave type</span><span>Actions</span></div>
-      <div className="earlier-leave-table-body">{visibleEntries.map(({ group, dateValue, employeeName }) => <div className="earlier-leave-row" role="row" key={`${group.employeeId}-${dateValue}`}><div className="earlier-leave-employee" data-label="Employee"><span className="employee-leave-avatar" aria-hidden="true">{getEmployeeInitials(employeeName)}</span><strong>{employeeName}</strong></div><span data-label="From">{formatSelectedDate(dateValue)}</span><span data-label="To">{formatSelectedDate(dateValue)}</span><span data-label="Days">1</span><span className="earlier-leave-type" data-label="Leave type">Employee Leave</span><div className="earlier-leave-actions" data-label="Actions"><button className="button button-ghost button-small" type="button" onClick={() => onEdit({ group, dateValue })}>Edit</button><button className="button button-ghost button-small" type="button" onClick={() => onRemove(group, dateValue)}>Remove</button></div></div>)}</div>
+      <div className="earlier-leave-table-body">{visibleEntries.map(({ group, dateValue, employeeName }) => <div className="earlier-leave-row" role="row" key={`${group.employeeId}-${dateValue}-${group.half || 'full'}`}><div className="earlier-leave-employee" data-label="Employee"><span className="employee-leave-avatar" aria-hidden="true">{getEmployeeInitials(employeeName)}</span><strong>{employeeName}</strong></div><span data-label="From">{formatSelectedDate(dateValue)}</span><span data-label="To">{formatSelectedDate(dateValue)}</span><span data-label="Days">{group.half ? '½' : 1}</span><span className="earlier-leave-type" data-label="Leave type">{leaveTypeLabel(group)}</span><div className="earlier-leave-actions" data-label="Actions">{!group.half && <button className="button button-ghost button-small" type="button" onClick={() => onEdit({ group, dateValue })}>Edit</button>}<button className="button button-ghost button-small" type="button" onClick={() => onRemove(group, dateValue)}>Remove</button></div></div>)}</div>
     </div> : <div className="earlier-leave-empty"><Icon name="search" size={18} /><strong>No earlier leave found</strong><span>Try a different employee or date range.</span></div>}
     {!showAll && entries.length > visibleEntries.length && <button className="button button-ghost button-small earlier-leave-view-all" type="button" onClick={onViewAll}>View all earlier leave <span>({entries.length})</span><Icon name="chevronDown" size={14} /></button>}
   </Modal>;
@@ -96,6 +103,7 @@ export default function CalendarSettings({ initialData }) {
   const [employees, setEmployees] = useState(initialData?.employees || []);
   const [holidays, setHolidays] = useState(initialData?.holidays || []);
   const [employeeLeave, setEmployeeLeave] = useState(initialData?.employeeLeave || []);
+  const [halfDays, setHalfDays] = useState(initialData?.halfDays || []);
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -111,6 +119,7 @@ export default function CalendarSettings({ initialData }) {
   const [earlierLeaveToDate, setEarlierLeaveToDate] = useState('');
   const [showAllEarlierLeave, setShowAllEarlierLeave] = useState(false);
   const [leaveEmployeeId, setLeaveEmployeeId] = useState('');
+  const [leaveDayType, setLeaveDayType] = useState('full');
   const [leaveDates, setLeaveDates] = useState([]);
   const [leaveDateInput, setLeaveDateInput] = useState('');
   const [leaveSaving, setLeaveSaving] = useState(false);
@@ -129,7 +138,7 @@ export default function CalendarSettings({ initialData }) {
       supabaseBrowser().from('employees').select('id,name,email,active,role').order('name'),
     ]);
     if (!configResult.response.ok) setError(configResult.payload.error || 'Calendar settings could not be loaded.');
-    else { setHolidays(configResult.payload.holidays || []); setEmployeeLeave(configResult.payload.employeeLeave || []); }
+    else { setHolidays(configResult.payload.holidays || []); setEmployeeLeave(configResult.payload.employeeLeave || []); setHalfDays(configResult.payload.halfDays || []); }
     if (employeeResult.error) setError('Employees could not be loaded for leave configuration.');
     else setEmployees(employeeResult.data || []);
     setLoading(false);
@@ -138,23 +147,25 @@ export default function CalendarSettings({ initialData }) {
   useEffect(() => { if (!isFreshRender(initialData)) load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function addDate(setDates, value, clear) { if (!value) return; setDates((current) => [...new Set([...current, value])].sort()); clear(''); }
-  function openEmployeeLeaveConfig(group = null) { setLeaveEmployeeId(group?.employeeId || ''); setLeaveEditingEmployeeId(group?.employeeId || ''); setLeaveDates(group?.dates || []); setLeaveDateInput(''); setError(''); setEmployeeLeaveModalOpen(true); }
+  function openEmployeeLeaveConfig(group = null) { setLeaveEmployeeId(group?.employeeId || ''); setLeaveEditingEmployeeId(group?.employeeId || ''); setLeaveDayType('full'); setLeaveDates(group?.dates || []); setLeaveDateInput(''); setError(''); setEmployeeLeaveModalOpen(true); }
   function removeLeaveDate(dateValue) { setLeaveDates((current) => current.filter((date) => date !== dateValue)); }
 
   async function saveEmployeeLeave() {
     setLeaveSaving(true); setError('');
     const token = await getAccessToken();
-    const body = { reason: 'employee_leave', employee_id: leaveEmployeeId, previous_employee_id: leaveEditingEmployeeId, dates: leaveDates };
+    const body = leaveDayType === 'full'
+      ? { reason: 'employee_leave', employee_id: leaveEmployeeId, previous_employee_id: leaveEditingEmployeeId, dates: leaveDates }
+      : { reason: 'half_day', half: leaveDayType, employee_id: leaveEmployeeId, dates: leaveDates };
     const response = await fetch('/api/checklist/non-working-days', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) setError(payload.error || 'The non-working-day settings could not be saved.');
-    else { setMessage(payload.deactivatedCount && payload.restoredCount ? `Saved, deactivated ${payload.deactivatedCount} and restored ${payload.restoredCount} checklist task${payload.restoredCount === 1 ? '' : 's'}.` : payload.deactivatedCount ? `Saved and deactivated ${payload.deactivatedCount} checklist task${payload.deactivatedCount === 1 ? '' : 's'}.` : payload.restoredCount ? `Saved and restored ${payload.restoredCount} checklist task${payload.restoredCount === 1 ? '' : 's'}.` : 'Non-working-day settings saved.'); await load(); }
+    else { setMessage(leaveDayType !== 'full' ? 'Half day saved.' : payload.deactivatedCount && payload.restoredCount ? `Saved, deactivated ${payload.deactivatedCount} and restored ${payload.restoredCount} checklist task${payload.restoredCount === 1 ? '' : 's'}.` : payload.deactivatedCount ? `Saved and deactivated ${payload.deactivatedCount} checklist task${payload.deactivatedCount === 1 ? '' : 's'}.` : payload.restoredCount ? `Saved and restored ${payload.restoredCount} checklist task${payload.restoredCount === 1 ? '' : 's'}.` : 'Non-working-day settings saved.'); await load(); }
     setLeaveSaving(false);
   }
 
   async function removeConfiguredLeaveDate(group, dateValue) {
     const token = await getAccessToken();
-    const response = await fetch('/api/checklist/non-working-days', { method: 'DELETE', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ reason: 'employee_leave', employee_id: group.employeeId, date: dateValue }) });
+    const response = await fetch('/api/checklist/non-working-days', { method: 'DELETE', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ reason: group.half ? 'half_day' : 'employee_leave', employee_id: group.employeeId, date: dateValue }) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) setError(payload.error || 'The leave date could not be removed.'); else { setMessage(payload.restoredCount ? `Non-working date removed. Restored ${payload.restoredCount} checklist task${payload.restoredCount === 1 ? '' : 's'}.` : 'Non-working date removed.'); await load(); }
   }
@@ -195,9 +206,10 @@ export default function CalendarSettings({ initialData }) {
   if (loading) return <section className="panel checklist-loading"><Loader label="Loading calendar..." /></section>;
   if (!employee || !canManageCalendar(employee.role)) return <section className="panel"><EmptyState icon="calendar" title="Calendar settings unavailable" description="You do not have permission to manage workspace calendars." /></section>;
   const today = getTodayInIndia();
-  const classifiedLeave = classifyEmployeeLeave(employeeLeave, today);
+  const classifiedLeave = classifyEmployeeLeave([...employeeLeave, ...halfDays], today);
   const withEmployeeName = (entries) => entries.map((entry) => ({ ...entry, employeeName: getEmployeeName(entry.group) }));
-  const todayLeaveEntries = sortTodayLeaveEntries(withEmployeeName(classifiedLeave.today));
+  const todayLeaveEntries = sortLeaveEntries(withEmployeeName(classifiedLeave.today));
+  const upcomingLeaveEntries = sortLeaveEntries(withEmployeeName(classifiedLeave.future));
   const earlierLeaveEntries = sortEarlierLeaveEntries(withEmployeeName(classifiedLeave.earlier));
   const normalizedEarlierSearch = earlierLeaveSearch.trim().toLocaleLowerCase();
   const filteredEarlierLeaveEntries = earlierLeaveEntries.filter(({ employeeName, dateValue }) => {
@@ -210,10 +222,10 @@ export default function CalendarSettings({ initialData }) {
   return <>
     {message && <div className="inline-alert success"><Icon name="checkCircle" size={16} />{message}</div>}
     {error && !employeeLeaveModalOpen && <div className="inline-alert error" role="alert"><Icon name="warning" size={16} />{error}<button className="button button-ghost button-small" type="button" onClick={load}>Try again</button></div>}
-    <section className="panel checklist-panel non-working-day-settings"><SectionHeader eyebrow="Calendar" title="Non-working days" description="Sunday is automatic. Add employee leave dates here." action={<div className="non-working-day-header-actions"><button className="button button-ghost button-small" type="button" onClick={openEarlierLeave}><Icon name="clock" size={15} />Earlier leave{earlierLeaveEntries.length > 0 && <span className="button-count">{earlierLeaveEntries.length}</span>}</button><button className="button button-primary button-small" type="button" onClick={openEmployeeLeaveModal}><Icon name="plus" size={15} />Employee Leave</button></div>} /><div className="employee-leave-list-header"><div><h3>Today&apos;s leave</h3><span className="today-leave-count">{todayLeaveEntries.length} {todayLeaveEntries.length === 1 ? 'employee' : 'employees'}</span></div><span className="today-leave-date"><Icon name="calendar" size={14} />{formatTodayDate(today)}</span></div>{todayLeaveEntries.length ? <div className="employee-leave-list employee-leave-today-list">{todayLeaveEntries.map(({ group, dateValue, employeeName }) => <div className="employee-leave-row employee-leave-today-row" key={`${group.employeeId}-${dateValue}`}><div className="employee-leave-person"><span className="employee-leave-avatar" aria-hidden="true">{getEmployeeInitials(employeeName)}</span><div className="employee-leave-copy"><strong>{employeeName}</strong><span>Employee</span></div></div><span className="badge badge-blue employee-leave-type">Employee Leave</span><div className="employee-leave-actions"><button className="button button-ghost button-small" type="button" onClick={() => openEmployeeLeaveConfig(group)}>Edit</button><button className="button button-ghost button-small" type="button" onClick={() => removeConfiguredLeaveDate(group, dateValue)}>Remove</button></div></div>)}</div> : <div className="employee-leave-empty"><span className="employee-leave-empty-icon"><Icon name="calendar" size={18} /></span><div><strong>No employee leave today</strong><span>Everyone is scheduled to work today.</span></div></div>}</section>
+    <section className="panel checklist-panel non-working-day-settings"><SectionHeader eyebrow="Calendar" title="Non-working days" description="Sunday is automatic. Add full-day and half-day employee leave here." action={<div className="non-working-day-header-actions"><button className="button button-ghost button-small" type="button" onClick={openEarlierLeave}><Icon name="clock" size={15} />Earlier leave{earlierLeaveEntries.length > 0 && <span className="button-count">{earlierLeaveEntries.length}</span>}</button><button className="button button-primary button-small" type="button" onClick={openEmployeeLeaveModal}><Icon name="plus" size={15} />Employee Leave</button></div>} /><div className="employee-leave-list-header"><div><h3>Today&apos;s leave</h3><span className="today-leave-count">{todayLeaveEntries.length} {todayLeaveEntries.length === 1 ? 'employee' : 'employees'}</span></div><span className="today-leave-date"><Icon name="calendar" size={14} />{formatTodayDate(today)}</span></div>{todayLeaveEntries.length ? <LeaveRows entries={todayLeaveEntries} onEdit={openEmployeeLeaveConfig} onRemove={removeConfiguredLeaveDate} /> : <div className="employee-leave-empty"><span className="employee-leave-empty-icon"><Icon name="calendar" size={18} /></span><div><strong>No employee leave today</strong><span>Everyone is scheduled to work today.</span></div></div>}{upcomingLeaveEntries.length > 0 && <><div className="employee-leave-list-header mt-5!"><div><h3>Upcoming leave</h3><span className="today-leave-count">{upcomingLeaveEntries.length}</span></div></div><LeaveRows entries={upcomingLeaveEntries} showDate onEdit={openEmployeeLeaveConfig} onRemove={removeConfiguredLeaveDate} /></>}</section>
     <section className="panel checklist-panel"><SectionHeader eyebrow="Calendar" title="National holidays" description="Manage active holiday records used by the non-working-day checklist preview." action={<button className="button button-ghost button-small" type="button" onClick={openHolidayCreate}><Icon name="plus" size={15} />Add holiday</button>} />{holidayError && <div className="inline-alert error" role="alert"><Icon name="warning" size={16} />{holidayError}</div>}{holidays.length ? <div className="holiday-list">{holidays.map((holiday) => <div className="holiday-row" key={holiday.id}><div><strong>{holiday.name}</strong><span>{formatSelectedDate(holiday.holiday_date)} · {holiday.country}</span></div><span className={`access-pill ${holiday.is_active ? 'active' : 'inactive'}`}><span />{holiday.is_active ? 'Enabled' : 'Disabled'}</span><div className="holiday-actions"><button className="button button-ghost button-small" type="button" onClick={() => openHolidayEdit(holiday)}>Edit</button>{holiday.is_active && <button className="button button-ghost button-small" type="button" onClick={() => disableHoliday(holiday)}>Disable</button>}</div></div>)}</div> : <EmptyState compact icon="calendar" title="No national holidays configured" description="Add a holiday record to make it available to non-working-day previews." action="Add holiday" onAction={openHolidayCreate} />}</section>
     <NationalHolidayModal open={holidayModalOpen} editing={holidayEditing} form={holidayForm} onChange={updateHolidayForm} onClose={closeHolidayModal} onSave={saveHoliday} saving={holidaySaving} error={holidayError} />
     <EarlierLeaveModal open={earlierLeaveOpen} entries={filteredEarlierLeaveEntries} totalCount={earlierLeaveEntries.length} search={earlierLeaveSearch} fromDate={earlierLeaveFromDate} toDate={earlierLeaveToDate} showAll={showAllEarlierLeave} onSearchChange={(value) => { setEarlierLeaveSearch(value); setShowAllEarlierLeave(false); }} onFromDateChange={(value) => { setEarlierLeaveFromDate(value); setShowAllEarlierLeave(false); }} onToDateChange={(value) => { setEarlierLeaveToDate(value); setShowAllEarlierLeave(false); }} onClearFilters={() => { setEarlierLeaveSearch(''); setEarlierLeaveFromDate(''); setEarlierLeaveToDate(''); setShowAllEarlierLeave(false); }} onViewAll={() => setShowAllEarlierLeave(true)} onEdit={editEmployeeLeaveFromHistory} onRemove={removeConfiguredLeaveDate} onClose={closeEarlierLeave} />
-    <EmployeeLeaveModal open={employeeLeaveModalOpen} leaveWorkingEmployees={employees.filter((item) => item.active)} leaveEmployeeId={leaveEmployeeId} onLeaveEmployeeChange={setLeaveEmployeeId} leaveDates={leaveDates} leaveDateInput={leaveDateInput} onLeaveDateInputChange={(event) => setLeaveDateInput(event.target.value)} onAddLeaveDate={() => addDate(setLeaveDates, leaveDateInput, setLeaveDateInput)} onRemoveLeaveDate={removeLeaveDate} onSave={saveEmployeeLeave} saving={leaveSaving} error={error} onClose={closeEmployeeLeaveModal} />
+    <EmployeeLeaveModal open={employeeLeaveModalOpen} dayType={leaveDayType} onDayTypeChange={setLeaveDayType} editing={Boolean(leaveEditingEmployeeId)} leaveWorkingEmployees={employees.filter((item) => item.active)} leaveEmployeeId={leaveEmployeeId} onLeaveEmployeeChange={setLeaveEmployeeId} leaveDates={leaveDates} leaveDateInput={leaveDateInput} onLeaveDateInputChange={(event) => setLeaveDateInput(event.target.value)} onAddLeaveDate={() => addDate(setLeaveDates, leaveDateInput, setLeaveDateInput)} onRemoveLeaveDate={removeLeaveDate} onSave={saveEmployeeLeave} saving={leaveSaving} error={error} onClose={closeEmployeeLeaveModal} />
   </>;
 }

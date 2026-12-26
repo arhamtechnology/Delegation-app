@@ -3,7 +3,7 @@ import { supabaseBrowser } from '../../lib/supabase-browser';
 import { getChecklistDashboardData, getChecklistSchemaError, getChecklistTemplatesPage } from './checklist-queries';
 import { WORK_PAGE_SIZE } from '../work-model/work-list.mjs';
 
-const checklistDetailSelect = 'id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by,created_at,employee:employees!checklist_items_employee_id_fkey(id,name,email),template:checklist_templates!checklist_items_template_id_fkey(id,frequency,weekday,day_of_month,monthly_days,start_date,due_time,proof_required,assigned_by_name)';
+const checklistDetailSelect = 'id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by,created_at,half_day,employee:employees!checklist_items_employee_id_fkey(id,name,email),template:checklist_templates!checklist_items_template_id_fkey(id,frequency,weekday,day_of_month,monthly_days,start_date,due_time,proof_required,assigned_by_name)';
 
 export async function loadChecklistDetail({ id, client }) {
   const supabase = client || supabaseBrowser();

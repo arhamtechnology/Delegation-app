@@ -7,7 +7,7 @@ import { getUnifiedWorkItemStatus } from '../work-model/work-summary.mjs';
 import { getTransport } from './transport';
 import { assignedLookbackMs, buildAlertMessages, buildHourlyDigest, directorRoles, dueSummaryDate, hourlyAnchor, isHourlyReminderWindow, planChecklistAlerts, planChecklistItemAlerts, planTaskAlerts, reminderLookaheadMs, reminderLookbackMs } from './alerts.mjs';
 
-const alertTaskSelect = 'id,title,description,eta,created_at,created_by,assigned_by_name,assigned_by_chat_id,assignee:employees!tasks_assignee_id_fkey(name)';
+const alertTaskSelect = 'id,title,description,eta,half_day,created_at,created_by,assigned_by_name,assigned_by_chat_id,assignee:employees!tasks_assignee_id_fkey(name)';
 
 const alertTemplateSelect = 'id,task,frequency,weekday,day_of_month,monthly_days,start_date,due_time,created_at,created_by,assigned_by_name,assigned_by_chat_id,employee:employees!checklist_templates_employee_id_fkey(name)';
 const alertChecklistItemSelect = 'id,task,due_at,status,completed_at,employee_id,template:checklist_templates!checklist_items_template_id_fkey(created_by,assigned_by_name,assigned_by_chat_id),employee:employees!checklist_items_employee_id_fkey(name)';
@@ -54,6 +54,7 @@ async function loadAlertChecklistItems(admin, now) {
     .neq('status', 'completed')
     .neq('status', 'deactivated')
     .is('completed_at', null)
+    .eq('half_day', false)
     .gte('due_at', new Date(now.getTime() - reminderLookbackMs).toISOString())
     .lte('due_at', new Date(now.getTime() + reminderLookaheadMs).toISOString())
     .limit(500);
@@ -189,8 +190,8 @@ async function sendHourlyDigest(admin, transport, now) {
     const start = dueToIso(today, '00:00');
     const end = new Date(Date.parse(start) + 86400000).toISOString();
     const [tasks, checklist] = await Promise.all([
-      admin.from('tasks').select(hourlyTaskSelect).not('status', 'in', openStatusFilter).is('completed_at', null).gte('eta', start).lt('eta', end).order('eta').limit(1000),
-      admin.from('checklist_items').select(hourlyChecklistSelect).eq('due_date', today).neq('status', 'deactivated').neq('status', 'completed').is('completed_at', null).order('due_at').limit(1000),
+      admin.from('tasks').select(hourlyTaskSelect).not('status', 'in', openStatusFilter).is('completed_at', null).eq('half_day', false).gte('eta', start).lt('eta', end).order('eta').limit(1000),
+      admin.from('checklist_items').select(hourlyChecklistSelect).eq('due_date', today).neq('status', 'deactivated').neq('status', 'completed').is('completed_at', null).eq('half_day', false).order('due_at').limit(1000),
     ]);
     if (tasks.error) throw tasks.error;
     if (checklist.error) throw checklist.error;

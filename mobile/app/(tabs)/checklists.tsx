@@ -151,8 +151,8 @@ function ChecklistCard({ checklist, onPress }: { checklist: ChecklistItem; onPre
             </View>
           </View>
         </View>
-        <Badge variant={status === 'overdue' ? 'destructive' : status === 'completed' ? 'success' : 'brand'} size="sm">
-          {status === 'overdue' ? 'Overdue' : status === 'completed' ? 'Completed' : 'Pending'}
+        <Badge variant={status === 'overdue' ? 'destructive' : status === 'completed' ? 'success' : status === 'half_day' ? 'warning' : 'brand'} size="sm">
+          {status === 'overdue' ? 'Overdue' : status === 'completed' ? 'Completed' : status === 'half_day' ? 'Half day' : 'Pending'}
         </Badge>
       </View>
     </TouchableOpacity>

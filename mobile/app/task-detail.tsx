@@ -54,6 +54,7 @@ export default function TaskDetailScreen() {
         .from('tasks')
         .select(`
           *,
+          half_day,
           assignee:employees!tasks_assignee_id_fkey(id, name, username, email)
         `)
         .eq('id', taskId)
@@ -159,12 +160,14 @@ export default function TaskDetailScreen() {
   const statusColors: any = {
     pending: 'brand',
     overdue: 'destructive',
+    half_day: 'warning',
     completed: 'success',
   };
 
   const statusLabels: any = {
     pending: 'Pending',
     overdue: 'Overdue',
+    half_day: 'Half day',
     completed: 'Completed',
   };
 

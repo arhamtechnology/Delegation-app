@@ -22,7 +22,7 @@ export function validateWorkReportPayload(payload) {
   if (workReportSummaryFields.some((field) => !Number.isFinite(summary[field]) || summary[field] < 0)) {
     return { data: null, error: new Error('MIS report returned invalid summary totals. Check the browser console for the get_work_report diagnostic, then retry.') };
   }
-  if (summary.total !== summary.pending + summary.overdue + summary.completed) {
+  if (summary.total !== summary.pending + summary.overdue + summary.completed + (summary.halfDay || 0)) {
     return { data: null, error: new Error('MIS report returned inconsistent status totals. Check the browser console for the get_work_report diagnostic, then retry.') };
   }
   // daily arrives with migration 20261204150000_mis_daily_trend.sql; older databases send none.
@@ -30,7 +30,7 @@ export function validateWorkReportPayload(payload) {
 }
 
 const allowedWorkTypes = new Set(['all', 'task', 'checklist']);
-const allowedStatuses = new Set(['all', 'pending', 'overdue', 'completed']);
+const allowedStatuses = new Set(['all', 'pending', 'overdue', 'half_day', 'completed']);
 const allowedPriorities = new Set(['all', 'critical', 'high', 'normal']);
 
 function normalizeChoice(value, allowed) {
