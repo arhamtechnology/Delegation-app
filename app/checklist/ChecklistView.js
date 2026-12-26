@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import AppShell from '../../components/AppShell';
 import { Icon } from '../../components/Icons';
 import { Modal } from '../../components/UI';
-import { ClearFiltersButton, FilterSelect, InlineError, ListEmpty, ListGroup, ListSkeleton, PersonChip, StatStrip, StatusIcon, Surface, SurfaceHeader, Toolbar, ToolbarSearch } from '../../components/Workflow';
+import { ClearFiltersButton, FilterSelect, HalfDayNote, InlineError, ListEmpty, ListGroup, ListSkeleton, PersonChip, StatStrip, StatusIcon, Surface, SurfaceHeader, Toolbar, ToolbarSearch } from '../../components/Workflow';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -30,7 +30,7 @@ function ChecklistItemRow({ item, onComplete, completing }) {
   const completed = status === 'completed';
   return <li className="flex min-h-12 items-center gap-3 px-3 py-2 sm:px-4">
     <button type="button" className="-m-1.5 rounded-md p-1.5 hover:bg-muted disabled:opacity-60" disabled={completed || completing} aria-label={completed ? `${item.task} is complete` : `Mark "${item.task}" complete`} onClick={() => onComplete(item)}><StatusIcon status={status} size={18} /></button>
-    <span className={cn('min-w-0 flex-1 text-[15.5px] font-medium sm:text-[15px]', completed && 'text-muted-foreground line-through')}>{item.task}</span>
+    <span className={cn('min-w-0 flex-1 text-[15.5px] font-medium sm:text-[15px]', completed && 'text-muted-foreground line-through')}>{item.task}{item.half_day && <HalfDayNote />}</span>
     <span className={cn('shrink-0 text-[13.5px] tabular-nums', status === 'overdue' ? 'font-medium text-destructive' : 'text-muted-foreground')}>{completed ? 'Done' : formatChecklistDueAt(item.due_at)}</span>
   </li>;
 }

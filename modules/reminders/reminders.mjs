@@ -83,7 +83,7 @@ export function planTaskReminders(tasks, now) {
 
 /**
  * New-work and reminder notifications for open FMS items, to the item's doer (lead follow-ups: the BDM) or the step's.
- * @param {{ key: string, step: string, order_no: string, customer?: string | null, started_at: string }[]} items
+ * @param {{ key: string, step: string, order_no: string, customer?: string | null, started_at: string, half_day?: boolean }[]} items
  * @param {Map<string, { name: string, eta_minutes: number, doer_id: string | null }>} steps
  */
 export function planFmsReminders(items, steps, now, flowTitle = 'FMS', itemLabel = 'Order') {
@@ -99,7 +99,7 @@ export function planFmsReminders(items, steps, now, flowTitle = 'FMS', itemLabel
     if (sinceStart >= 0 && sinceStart <= newWorkLookbackMs) {
       notices.push({ ...base, kind: 'fms_created', title: `New ${flowTitle} work`, dedupe_key: `fms_created:${item.key}:${doerId}` });
     }
-    const reminder = userReminder(due, now);
+    const reminder = item.half_day ? null : userReminder(due, now);
     if (reminder) notices.push({ ...base, kind: `fms_${reminder.stage}`, title: `${flowTitle} work ${title(reminder)}`, dedupe_key: key(reminder, 'fms_item', item.key, due) });
   }
   return notices;

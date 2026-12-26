@@ -5,7 +5,7 @@ import { planChecklistReminders, planFmsReminders, planTaskReminders, reminderLo
 
 async function checklistReminders(admin, now) {
   const { data, error } = await admin.from('checklist_items').select('id,task,due_at,employee_id')
-    .neq('status', 'completed').neq('status', 'deactivated').is('completed_at', null)
+    .neq('status', 'completed').neq('status', 'deactivated').is('completed_at', null).eq('half_day', false)
     .gte('due_at', new Date(now.getTime() - reminderLookbackMs).toISOString())
     .lte('due_at', new Date(now.getTime() + reminderLookaheadMs).toISOString())
     .limit(2000);
@@ -15,7 +15,7 @@ async function checklistReminders(admin, now) {
 
 async function taskReminders(admin, now) {
   const { data, error } = await admin.from('tasks').select('id,title,eta,assignee_id')
-    .not('status', 'in', '(closed,not_required)').is('completed_at', null)
+    .not('status', 'in', '(closed,not_required)').is('completed_at', null).eq('half_day', false)
     .gte('eta', new Date(now.getTime() - reminderLookbackMs).toISOString())
     .lte('eta', new Date(now.getTime() + reminderLookaheadMs).toISOString())
     .limit(2000);
@@ -30,7 +30,7 @@ async function fmsReminders(admin, now) {
   for (const flow of flows) {
     const [steps, open] = await Promise.all([
       admin.from('fms_steps').select('code,name,eta_minutes,doer_id').eq('process', flow.code),
-      admin.from('fms_items').select('key,step,order_no,customer,started_at,due_at,doer_id').eq('process', flow.code).is('done_at', null).eq('cancelled', false).limit(2000),
+      admin.from('fms_items').select('key,step,order_no,customer,started_at,due_at,doer_id,half_day').eq('process', flow.code).is('done_at', null).eq('cancelled', false).limit(2000),
     ]);
     if (steps.error) throw steps.error;
     if (open.error) throw open.error;

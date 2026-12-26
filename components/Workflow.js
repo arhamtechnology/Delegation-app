@@ -8,13 +8,14 @@ import { cn } from '@/lib/utils';
 
 // Linear-style building blocks shared by every list and detail screen.
 
-const statusLabels = { pending: 'Pending', overdue: 'Overdue', completed: 'Completed', deactivated: 'Deactivated' };
+const statusLabels = { pending: 'Pending', overdue: 'Overdue', half_day: 'Half day', completed: 'Completed', deactivated: 'Deactivated' };
 
 export function StatusIcon({ status = 'pending', className, size = 16 }) {
   const common = { width: size, height: size, viewBox: '0 0 16 16', className: cn('shrink-0', className), role: 'img', 'aria-label': statusLabels[status] || 'Pending' };
   if (status === 'completed') return <svg {...common}><circle cx="8" cy="8" r="7" fill="var(--brand)" /><path d="m5 8.2 2 2 4-4.4" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   if (status === 'overdue') return <svg {...common}><circle cx="8" cy="8" r="6.25" fill="none" stroke="var(--destructive)" strokeWidth="1.5" /><path d="M8 4.6v4" stroke="var(--destructive)" strokeWidth="1.6" strokeLinecap="round" /><circle cx="8" cy="11.1" r=".95" fill="var(--destructive)" /></svg>;
   if (status === 'deactivated') return <svg {...common}><circle cx="8" cy="8" r="6.25" fill="none" stroke="#a3a8b5" strokeWidth="1.5" /><path d="m5 11 6-6" stroke="#a3a8b5" strokeWidth="1.5" strokeLinecap="round" /></svg>;
+  if (status === 'half_day') return <svg {...common}><circle cx="8" cy="8" r="6.25" fill="none" stroke="#d97706" strokeWidth="1.5" /><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5Z" fill="#d97706" /></svg>;
   return <svg {...common}><circle cx="8" cy="8" r="6.25" fill="none" stroke="#9aa0ad" strokeWidth="1.5" /></svg>;
 }
 
@@ -155,16 +156,21 @@ export function PersonChip({ name, className }) {
 }
 
 // Summary numbers in one strip instead of four heavy cards.
+// Also shown on finished work: it explains why late work due on a half day does not count in MIS.
+export function HalfDayNote() {
+  return <span className="mt-0.5 block text-[13px] font-medium text-amber-700">Due during half-day leave</span>;
+}
+
 export function StatStrip({ items, className }) {
-  return <div className={cn('grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-background sm:grid-cols-4', className)}>
+  return <div className={cn('grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-background', items.length === 5 ? 'sm:grid-cols-5' : 'sm:grid-cols-4', className)}>
     {items.map((item, index) => {
       const body = <>
         <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-muted-foreground">{item.status ? <StatusIcon status={item.status} size={14} /> : item.icon ? <Icon name={item.icon} size={14} /> : null}{item.label}</span>
         <span className={cn('mt-1.5 text-2xl font-semibold tracking-tight tabular-nums', item.tone === 'danger' && item.value ? 'text-destructive' : 'text-foreground')}>{item.value ?? '–'}</span>
         {item.hint && <span className="mt-0.5 truncate text-[13px] text-muted-foreground">{item.hint}</span>}
       </>;
-      // Two columns on phones, four from sm up; borders follow whichever grid is active.
-      const cellClass = cn('flex min-w-0 flex-col border-border px-4 py-3.5', index % 2 === 1 && 'border-l', index >= 2 && 'border-t sm:border-t-0', index === 2 && 'sm:border-l');
+      // Two columns on phones, one row from sm up; borders follow whichever grid is active.
+      const cellClass = cn('flex min-w-0 flex-col border-border px-4 py-3.5', index % 2 === 1 && 'border-l', index >= 2 && 'border-t sm:border-t-0', index > 0 && index % 2 === 0 && 'sm:border-l');
       return item.href ? <Link key={item.label} href={item.href} className={cn(cellClass, 'transition-colors hover:bg-muted/50')}>{body}</Link> : <div key={item.label} className={cellClass}>{body}</div>;
     })}
   </div>;

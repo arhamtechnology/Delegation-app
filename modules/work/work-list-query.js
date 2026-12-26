@@ -15,6 +15,7 @@ export function fromWorkListRow(row) {
       due_date: row.due_date,
       due_at: row.due_at,
       status: row.source_status,
+      half_day: row.half_day,
       completed_at: row.completed_at,
       created_at: row.created_at,
       assigned_by_name: row.assigned_by_name,
@@ -33,6 +34,7 @@ export function fromWorkListRow(row) {
     current_eta: row.current_eta,
     eta_revised: row.eta_revised,
     status: row.source_status,
+    half_day: row.half_day,
     completed_at: row.completed_at,
     created_at: row.created_at,
     assigned_by_name: row.assigned_by_name,
@@ -45,7 +47,7 @@ export async function getWorkItemsPage(input = {}) {
   const startedAt = typeof performance === 'undefined' ? Date.now() : performance.now();
   let query = (input.client || supabaseBrowser())
     .from(input.mis ? 'mis_work_items' : 'work_items')
-    .select(input.mis ? `${workListSelect},current_eta,eta_revised` : workListSelect, request.includeCount ? { count: 'exact' } : {})
+    .select(input.mis ? `${workListSelect},half_day,current_eta,eta_revised` : `${workListSelect},half_day`, request.includeCount ? { count: 'exact' } : {})
     .order('sort_group', { ascending: true })
     .order('sort_key', { ascending: true })
     .order('kind', { ascending: true })

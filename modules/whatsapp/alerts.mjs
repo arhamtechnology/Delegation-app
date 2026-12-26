@@ -37,7 +37,7 @@ export function planTaskAlerts(tasks, now) {
   for (const task of tasks) {
     const base = { taskId: task.id, title: task.title, description: task.description, eta: task.eta, assigneeName: task.assigneeName, director: task.director };
     if (task.director && now.getTime() - Date.parse(task.created_at) <= assignedLookbackMs) alerts.push({ ...base, stage: 'assigned', anchor: task.created_at });
-    const stage = reminderStage(task.eta, now);
+    const stage = task.half_day ? null : reminderStage(task.eta, now);
     if (stage) alerts.push({ ...base, stage, anchor: task.eta });
   }
   return alerts;

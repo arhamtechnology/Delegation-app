@@ -60,7 +60,7 @@ function StepPanel({ flow, step, onClose }) {
   useEffect(() => { load(); }, [load]);
 
   const items = (board?.items || []).filter((item) => item.step === step.code && !item.done_at).sort((left, right) => Date.parse(left.due_at) - Date.parse(right.due_at));
-  const groups = [['Overdue', 'overdue'], ['On time', 'pending']].map(([title, status]) => ({ title, status, items: items.filter((item) => item.status === status) })).filter((group) => group.items.length);
+  const groups = [['Overdue', 'overdue'], ['On time', 'pending'], ['Half day', 'half_day']].map(([title, status]) => ({ title, status, items: items.filter((item) => item.status === status) })).filter((group) => group.items.length);
   const facts = [['When', whenOf(flow, step)], ['Who', <Who key="who" flow={flow} step={step} />]];
   return <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
     <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">

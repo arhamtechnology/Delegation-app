@@ -20,17 +20,19 @@ export function getUnifiedWorkItemStatus(workItem, now = new Date(), explicitSou
   const source = explicitSource || workItem?.kind || workItem?.sourceType || (workItem?.checklistItem ? 'checklist' : 'task');
   if (item?.completed_at || item?.completedAt || item?.status === 'completed' || (source === 'task' && completedTaskStatuses.has(item?.status))) return 'completed';
   if (source === 'checklist' && item?.status === 'deactivated' && !workItem?.isFollowUp) return 'deactivated';
+  // Due while the person is away on a half day (the database's half_day field). Carried-over work has a new date.
+  if (item?.half_day && !workItem?.isFollowUp) return 'half_day';
   const dueAt = parseDueDate(workItem?.isFollowUp ? (workItem.followUpDueAt || workItem.followUpDate) : getDueValue(item, source));
   return dueAt && now.getTime() > dueAt.getTime() ? 'overdue' : 'pending';
 }
 
 export function getWorkSummary(workItems, now = new Date()) {
-  const summary = { total: 0, pending: 0, overdue: 0, completed: 0 };
+  const summary = { total: 0, pending: 0, overdue: 0, completed: 0, halfDay: 0 };
   (workItems || []).forEach((workItem) => {
     const status = getUnifiedWorkItemStatus(workItem, now);
     if (status === 'deactivated') return;
     summary.total += 1;
-    summary[status] += 1;
+    summary[status === 'half_day' ? 'halfDay' : status] += 1;
   });
   return summary;
 }
@@ -41,7 +43,8 @@ export function combineWorkSummaries(...summaries) {
     pending: combined.pending + (summary?.pending || 0),
     overdue: combined.overdue + (summary?.overdue || 0),
     completed: combined.completed + (summary?.completed || 0),
-  }), { total: 0, pending: 0, overdue: 0, completed: 0 });
+    halfDay: combined.halfDay + (summary?.halfDay || 0),
+  }), { total: 0, pending: 0, overdue: 0, completed: 0, halfDay: 0 });
 }
 
 function getBusinessDate(value, timeZone) {

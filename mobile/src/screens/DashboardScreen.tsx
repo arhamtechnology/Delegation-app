@@ -76,6 +76,7 @@ export default function DashboardScreen() {
           .from('tasks')
           .select(`
             *,
+            half_day,
             assignee:employees!tasks_assignee_id_fkey(id, name, username)
           `)
           .eq('assignee_id', user.id)
@@ -83,9 +84,9 @@ export default function DashboardScreen() {
           .is('completed_at', null)
           .order('eta', { ascending: true })
           .limit(10),
-        // As getTaskStatus: no ETA or an ETA still ahead is pending; a passed ETA is overdue.
-        openTasks().or(`eta.is.null,eta.gte.${nowIso}`),
-        openTasks().lt('eta', nowIso),
+        // As getTaskStatus: no ETA or an ETA still ahead is pending; a passed ETA is overdue. Half-day work is open but never overdue.
+        openTasks().or(`eta.is.null,eta.gte.${nowIso},half_day.is.true`),
+        openTasks().eq('half_day', false).lt('eta', nowIso),
         supabase.from('tasks').select('id', { count: 'exact', head: true })
           .eq('assignee_id', user.id).gte('completed_at', workspaceDayStartIso()),
       ]);
@@ -347,6 +348,7 @@ function TaskCard({ task, status, onPress }: any) {
   const statusLabels: any = {
     pending: 'Pending',
     overdue: 'Overdue',
+    half_day: 'Half day',
     completed: 'Completed',
   };
 
@@ -386,7 +388,7 @@ function TaskCard({ task, status, onPress }: any) {
           {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
         </Badge>
         <Badge 
-          variant={status === 'overdue' ? 'destructive' : status === 'completed' ? 'success' : 'brand'}
+          variant={status === 'overdue' ? 'destructive' : status === 'completed' ? 'success' : status === 'half_day' ? 'warning' : 'brand'}
           size="sm"
         >
           {statusLabels[status]}

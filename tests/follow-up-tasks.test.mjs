@@ -48,7 +48,7 @@ test('follow-up 6: ordinary overdue working-day task is not classified as follow
 test('follow-up 7: incomplete follow-up remains visible with effective overdue status', () => {
   const item = addFollowUpMetadata(weeklySunday, []);
   assert.equal(getUnifiedWorkItemStatus(item, new Date('2026-09-22T00:00:00.000Z')), 'overdue');
-  assert.deepEqual(getWorkSummary([item], new Date('2026-09-22T00:00:00.000Z')), { total: 1, pending: 0, overdue: 1, completed: 0 });
+  assert.deepEqual(getWorkSummary([item], new Date('2026-09-22T00:00:00.000Z')), { total: 1, pending: 0, overdue: 1, completed: 0, halfDay: 0 });
 });
 
 test('follow-up 8: generation preserves one occurrence per template and original date', async () => {
@@ -63,7 +63,7 @@ test('follow-up 8: generation preserves one occurrence per template and original
 test('follow-up 9: completed follow-up keeps completion precedence in all totals', () => {
   const completed = addFollowUpMetadata({ ...weeklySunday, status: 'completed', completed_at: '2026-09-21T06:00:00.000Z' }, []);
   assert.equal(getUnifiedWorkItemStatus(completed, new Date('2026-09-22T00:00:00.000Z')), 'completed');
-  assert.deepEqual(getWorkSummary([completed], new Date('2026-09-22T00:00:00.000Z')), { total: 1, pending: 0, overdue: 0, completed: 1 });
+  assert.deepEqual(getWorkSummary([completed], new Date('2026-09-22T00:00:00.000Z')), { total: 1, pending: 0, overdue: 0, completed: 1, halfDay: 0 });
 });
 
 test('follow-up 10: decorating an occurrence never changes its stable identity', () => {

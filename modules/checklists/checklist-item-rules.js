@@ -29,7 +29,7 @@ export async function setChecklistItemCompletion(admin, actor, itemId, completed
       .update({ status: nextStatus, completed_at: null, completed_by: null })
       .eq('id', itemId)
       .eq('status', 'completed')
-      .select('id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by');
+      .select('id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by,half_day');
     if (reopenError) {
       console.error('Checklist reopen update failed.', { code: reopenError.code, message: reopenError.message });
       return fail('The checklist item could not be reopened.', 500);
@@ -69,7 +69,7 @@ export async function setChecklistItemCompletion(admin, actor, itemId, completed
     .update({ status: 'completed', completed_at: new Date().toISOString(), completed_by: actor.authUserId })
     .eq('id', itemId)
     .in('status', eligibleDeactivatedFollowUp ? ['pending', 'overdue', 'deactivated'] : ['pending', 'overdue'])
-    .select('id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by');
+    .select('id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by,half_day');
   if (updateError?.hint === 'proof_required') return fail(proofRequiredMessage, 409, 'proof_required');
   if (updateError) {
     console.error('Checklist completion update failed.', { code: updateError.code, message: updateError.message });

@@ -1,3 +1,4 @@
+import { formatClock } from '../checklists/calendar-leave.mjs';
 import { formatChecklistDueAt } from '../checklists/checklist-time.js';
 import { getUnifiedWorkItemStatus } from '../work-model/work-summary.mjs';
 
@@ -38,7 +39,7 @@ export function resolveAssigneeName(value, assignees) {
 export function displayTaskStatus(task, now) {
   if (task.status === 'not_required') return 'cancelled';
   const status = getUnifiedWorkItemStatus(task, now, 'task');
-  return status === 'pending' ? task.status : status;
+  return status === 'pending' ? task.status : status.replace('_', ' ');
 }
 
 // User-facing lines are short bullets with no internal numbers; pass { ids: true } for text the model reads.
@@ -49,16 +50,11 @@ export function formatTaskLine(task, now, { ids = false } = {}) {
 
 export function formatChecklistLine(item, now, { ids = false } = {}) {
   const status = getUnifiedWorkItemStatus({ ...item, kind: 'checklist' }, now, 'checklist');
-  return `• ${ids ? `C${item.short_code} ` : ''}${item.task} — ${item.employee?.name || '-'}, ${status}, ${item.due_at ? formatChecklistDueAt(item.due_at) : item.due_date}${item.template?.proof_required ? ', proof mandatory' : ''}`;
+  return `• ${ids ? `C${item.short_code} ` : ''}${item.task} — ${item.employee?.name || '-'}, ${status.replace('_', ' ')}, ${item.due_at ? formatChecklistDueAt(item.due_at) : item.due_date}${item.template?.proof_required ? ', proof mandatory' : ''}`;
 }
 
 /** '18:30' (or '18:30:00') -> '6:30 PM'. WhatsApp messages always show 12-hour times. */
-export function formatClock(value) {
-  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/);
-  if (!match) return String(value || '');
-  const hour = Number(match[1]);
-  return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? 'AM' : 'PM'}`;
-}
+export { formatClock };
 
 export function describeRecurrence(template) {
   const time = formatClock(template.due_time);
@@ -82,10 +78,10 @@ function formatShortDate(dateValue) {
 
 export function formatMisReport({ from, to, summary, rows }) {
   const range = from && to ? `${formatShortDate(from)} – ${formatShortDate(to)}` : 'all time';
-  const header = `📊 MIS ${range}\n${summary.completed}/${summary.total} done · ${summary.pending} pending · ${summary.overdue} overdue` +
+  const header = `📊 MIS ${range}\n${summary.completed}/${summary.total} done · ${summary.pending} pending · ${summary.overdue} overdue${summary.halfDay ? ` · ${summary.halfDay} half day (not counted)` : ''}` +
     (summary.revisedTasks ? `\nETA changed on ${summary.revisedTasks} ${summary.revisedTasks === 1 ? "task" : "tasks"}. Scores use original ETAs.` : '');
   const sorted = [...rows].sort((left, right) => right.overdue_work - left.overdue_work || right.total_work - left.total_work);
-  const lines = sorted.map((row) => `• ${row.employee_name}: ${row.completed_work}/${row.total_work} done (${row.on_time_work} on time) · ${row.overdue_work} overdue · ${row.pending_work} pending${row.revised_tasks ? ` · ETA changed on ${row.revised_tasks}` : ''}`);
+  const lines = sorted.map((row) => `• ${row.employee_name}: ${row.completed_work}/${row.total_work} done (${row.on_time_work} on time) · ${row.overdue_work} overdue · ${row.pending_work} pending${row.half_day_work ? ` · ${row.half_day_work} half day` : ''}${row.revised_tasks ? ` · ETA changed on ${row.revised_tasks}` : ''}`);
   return [header, formatList(lines)].join('\n\n');
 }
 
@@ -95,16 +91,17 @@ const maxTodayLines = 30;
  * Today's overdue / pending work. `items` are { who, title, status, due, checklist }.
  * Whole team: grouped by person. One person: grouped by status.
  */
-export function formatTodayWork({ items, statuses, person, earlierOverdue = 0, offerFullReport = false }) {
+export function formatTodayWork({ items, statuses, person, earlierOverdue = 0, halfDay = 0, offerFullReport = false }) {
   const label = statuses.length === 2 ? 'Overdue & pending today' : statuses[0] === 'overdue' ? 'Overdue today' : 'Pending today';
   const counts = statuses.map((status) => `${items.filter((item) => item.status === status).length} ${status}`).join(' · ');
   const header = `📌 ${label}${person ? ` — ${person}` : ''}\n${counts}`;
   const olderCount = earlierOverdue && statuses.includes('overdue') ? earlierOverdue : 0;
   // For one person the bot offers the full report in chat (the reply 1 / 2 is handled by process.js).
+  const away = halfDay ? `\n\n${halfDay} more due today during half-day leave (not counted as overdue).` : '';
   const older = !olderCount ? ''
     : person && offerFullReport ? `\n\nAlso ${olderCount} overdue from earlier days.\n\nShow ${person}'s full report here (overdue, pending, completed)? Reply 1 for yes, 2 for no.`
       : `\n\nAlso ${olderCount} overdue from earlier days (see Tasks in the app).`;
-  if (!items.length) return `${header}\n\nNothing ${statuses.length === 2 ? 'overdue or pending' : statuses[0]} today.${older}`;
+  if (!items.length) return `${header}\n\nNothing ${statuses.length === 2 ? 'overdue or pending' : statuses[0]} today.${away}${older}`;
   const line = (item, showStatus) => `• ${item.title}${item.checklist ? ' (checklist)' : ''} — ${showStatus ? `${item.status}, ` : ''}${item.due}`;
   const blocks = [];
   if (person) {
@@ -127,13 +124,13 @@ export function formatTodayWork({ items, statuses, person, earlierOverdue = 0, o
     hidden += block.lines.length - shown.length;
     return shown.length ? [`*${block.title}*`, ...shown].join('\n') : null;
   }).filter(Boolean).join('\n\n');
-  return `${header}\n\n${text}${hidden ? `\n\n+${hidden} more` : ''}${older}`;
+  return `${header}\n\n${text}${hidden ? `\n\n+${hidden} more` : ''}${away}${older}`;
 }
 
 /** The dashboard in one message: today's totals, who has what, and what was assigned today. */
 export function formatDashboardStats({ date, summary, rows, assigned, earlierOverdue = 0, person }) {
   const header = `📊 Dashboard${person ? ` — ${person}` : ''} · ${formatShortDate(date)}`;
-  const totals = `Total ${summary.total} · Pending ${summary.pending} · Overdue ${summary.overdue} · Completed ${summary.completed}\nTasks ${summary.tasks} · Checklist ${summary.checklist}`;
+  const totals = `Total ${summary.total} · Pending ${summary.pending} · Overdue ${summary.overdue}${summary.halfDay ? ` · Half day ${summary.halfDay}` : ''} · Completed ${summary.completed}\nTasks ${summary.tasks} · Checklist ${summary.checklist}`;
   const sorted = [...rows].sort((left, right) => right.overdue_work - left.overdue_work || right.pending_work - left.pending_work);
   const people = !person && sorted.length ? `*By person*\n${formatList(sorted.map((row) => `• ${row.employee_name}: ${row.completed_work}/${row.total_work} done · ${row.pending_work} pending · ${row.overdue_work} overdue`), 12)}` : null;
   const assignedLine = assigned.total

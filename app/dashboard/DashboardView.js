@@ -44,7 +44,7 @@ export default function DashboardView({ initialData }) {
   const [proofTarget, setProofTarget] = useState(null);
   const [requiredProof, setRequiredProof] = useState(null);
   const [followUpWork, setFollowUpWork] = useState(null);
-  const [visibleCount, setVisibleCount] = useState({ overdue: DASHBOARD_PAGE, pending: DASHBOARD_PAGE, completed: DASHBOARD_PAGE });
+  const [visibleCount, setVisibleCount] = useState({ overdue: DASHBOARD_PAGE, pending: DASHBOARD_PAGE, half_day: DASHBOARD_PAGE, completed: DASHBOARD_PAGE });
   const abortRef = useRef(null);
 
   const load = useCallback(async ({ background = false } = {}) => {
@@ -113,7 +113,7 @@ export default function DashboardView({ initialData }) {
         && (typeFilter === 'all' || task.kind === typeFilter)
         && (priorityFilter === 'all' || (task.priority || 'normal') === priorityFilter);
     }));
-    const today = { overdue: [], pending: [], completed: [] };
+    const today = { overdue: [], pending: [], half_day: [], completed: [] };
     visible(data?.todayItems).forEach((task) => today[getWorkItemStatus(task)]?.push(task));
     return today;
   }, [data, employeeFilter, priorityFilter, search, typeFilter]);
@@ -148,6 +148,7 @@ export default function DashboardView({ initialData }) {
       { label: 'Total', value: data ? metrics.total : null, icon: 'clipboard', href: todayHref() },
       { label: 'Pending', value: data ? metrics.pending : null, status: 'pending', href: todayHref('pending') },
       { label: 'Overdue', value: data ? metrics.overdue : null, status: 'overdue', tone: 'danger', href: todayHref('overdue') },
+      ...(metrics.halfDay ? [{ label: 'Half day', value: metrics.halfDay, status: 'half_day', href: todayHref('half_day') }] : []),
       { label: 'Completed', value: data ? metrics.completed : null, status: 'completed', href: todayHref('completed') },
     ]} />
     <ProofPrompt target={justCompleted} onAdd={() => setProofTarget(justCompleted)} onDismiss={() => setJustCompleted(null)} />
@@ -165,8 +166,8 @@ export default function DashboardView({ initialData }) {
       <InlineError message={error} onRetry={() => load()} />
       {!data && loading ? <ListSkeleton /> : <>
         <WorkColumnsHeader showPerson={manager} hasActions={manager} />
-        {[['overdue', 'Overdue', true], ['pending', 'Pending', false], ['completed', 'Completed', false]].map(([status, title, open]) => groups[status].length > 0 && <ListGroup key={status} status={status} title={title} count={groups[status].length} defaultOpen={open}>{groups[status].slice(0, visibleCount[status]).map(renderRow)}{groups[status].length > visibleCount[status] && <li className="flex items-center justify-between gap-3 border-t border-border/70 bg-muted/20 px-4 py-2 text-[14px] text-muted-foreground"><span className="tabular-nums">Showing {visibleCount[status]} of {groups[status].length}</span><Button variant="outline" size="sm" className="h-8" onClick={() => setVisibleCount((current) => ({ ...current, [status]: current[status] + DASHBOARD_PAGE }))}>Show {Math.min(DASHBOARD_PAGE, groups[status].length - visibleCount[status])} more</Button></li>}</ListGroup>)}
-        {data && !groups.overdue.length && !groups.pending.length && !groups.completed.length && <ListEmpty title={filtersActive ? 'Nothing matches these filters' : 'Nothing scheduled for today'} description={filtersActive ? 'Try a different search or clear the filters.' : 'Work due today will show up here.'} action={filtersActive ? <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button> : null} />}
+        {[['overdue', 'Overdue', true], ['pending', 'Pending', false], ['half_day', 'Half day', false], ['completed', 'Completed', false]].map(([status, title, open]) => groups[status].length > 0 && <ListGroup key={status} status={status} title={title} count={groups[status].length} defaultOpen={open}>{groups[status].slice(0, visibleCount[status]).map(renderRow)}{groups[status].length > visibleCount[status] && <li className="flex items-center justify-between gap-3 border-t border-border/70 bg-muted/20 px-4 py-2 text-[14px] text-muted-foreground"><span className="tabular-nums">Showing {visibleCount[status]} of {groups[status].length}</span><Button variant="outline" size="sm" className="h-8" onClick={() => setVisibleCount((current) => ({ ...current, [status]: current[status] + DASHBOARD_PAGE }))}>Show {Math.min(DASHBOARD_PAGE, groups[status].length - visibleCount[status])} more</Button></li>}</ListGroup>)}
+        {data && !groups.overdue.length && !groups.pending.length && !groups.half_day.length && !groups.completed.length && <ListEmpty title={filtersActive ? 'Nothing matches these filters' : 'Nothing scheduled for today'} description={filtersActive ? 'Try a different search or clear the filters.' : 'Work due today will show up here.'} action={filtersActive ? <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button> : null} />}
       </>}
     </Surface>
     {manager && followUpWork && <FollowUpEtaDialog work={followUpWork} onClose={() => setFollowUpWork(null)} onSaved={() => { setFollowUpWork(null); load(); }} />}

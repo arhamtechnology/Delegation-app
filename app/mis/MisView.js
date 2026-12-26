@@ -253,17 +253,17 @@ export default function MisView({ initialData }) {
 
   function exportCsv() {
     const header = person
-      ? ['Type', 'Employee', 'Task', 'Priority', 'Status', 'MIS Due Date', 'MIS Due Time', 'ETA Changed', 'Revised Date', 'Revised Time', 'Completed Date', 'Completed Time']
-      : ['Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)', 'Tasks with ETA changes'];
+      ? ['Type', 'Employee', 'Task', 'Priority', 'Status', 'Half Day Leave', 'MIS Due Date', 'MIS Due Time', 'ETA Changed', 'Revised Date', 'Revised Time', 'Completed Date', 'Completed Time']
+      : ['Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)', 'Half day (not counted)', 'Tasks with ETA changes'];
     const values = person
       ? detailWorkItems.map((workItem) => {
         const [dueDate, dueTime] = csvDateAndTime(workItem.kind === 'checklist' ? workItem.due_at : workItem.eta);
         const [completedDate, completedTime] = csvDateAndTime(workItem.completed_at);
-        return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem), dueDate || workItem.due_date || '', dueTime, workItem.eta_revised ? 'Yes' : 'No', ...csvDateAndTime(workItem.eta_revised ? workItem.current_eta : null), completedDate, completedTime];
+        return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem).replace('_', ' '), workItem.half_day ? 'Yes' : 'No', dueDate || workItem.due_date || '', dueTime, workItem.eta_revised ? 'Yes' : 'No', ...csvDateAndTime(workItem.eta_revised ? workItem.current_eta : null), completedDate, completedTime];
       })
-      : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work, row.revised_tasks || 0]);
-    const fmsLines = fmsRows.length ? [[], ['FMS'], ['Flow', 'Step', 'Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)'],
-      ...fmsRows.map((row) => [row.flow.title, row.step_name, row.doer_name || 'Not assigned', row.score.planned, row.completed, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending])] : [];
+      : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work, row.half_day_work || 0, row.revised_tasks || 0]);
+    const fmsLines = fmsRows.length ? [[], ['FMS'], ['Flow', 'Step', 'Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)', 'Half day (not counted)'],
+      ...fmsRows.map((row) => [row.flow.title, row.step_name, row.doer_name || 'Not assigned', row.score.planned, row.completed, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending, row.halfDay || 0])] : [];
     const followUpRows = followUps.data.flatMap((work) => work.changes.map((change) => [kindLabels[work.kind], work.employeeName || '', work.title, ...csvDateAndTime(work.originalEta), ...csvDateAndTime(change.follow_up_eta), change.remark || '', change.created_by_name || '', ...csvDateAndTime(change.created_at), outcomeLabels[work.outcome], ...csvDateAndTime(work.completedAt)]));
     const followUpLines = followUpRows.length ? [[], ['Follow-up ETAs'], ['Type', 'Employee', 'Work', 'Original Date', 'Original Time', 'Follow-up Date', 'Follow-up Time', 'Remarks', 'Followed up by', 'Followed up Date', 'Followed up Time', 'Result', 'Completed Date', 'Completed Time'], ...followUpRows] : [];
     const csv = [[`MIS report: ${periodLabel}`], header, ...values, ...fmsLines, ...followUpLines].map((line) => line.map(escapeCsv).join(',')).join('\n');
@@ -313,6 +313,7 @@ export default function MisView({ initialData }) {
       { label: 'Not done on time', value: shownCounts ? percent(score.notOnTimePercent) : null, icon: 'clock', tone: score.notOnTimePercent ? 'danger' : undefined, hint: `${score.notOnTime} of ${score.planned} late or not done` },
       { label: 'Planned work', value: shownCounts ? score.planned : null, icon: 'clipboard', hint: `${shownCounts?.completed || 0} done · ${score.notDone} not done` },
       { label: 'Upcoming', value: shownCounts ? upcoming : null, status: 'pending', hint: 'Not due yet, not counted' },
+      ...(shownCounts?.halfDay ? [{ label: 'Half day', value: shownCounts.halfDay, status: 'half_day', hint: 'Due on leave, not counted' }] : []),
     ]} />
 
     <Surface>
@@ -330,6 +331,7 @@ export default function MisView({ initialData }) {
             <button type="button" aria-pressed={selected} onClick={() => setEmployeeFilter(selected ? 'all' : row.employee_id)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-left text-[14.5px] transition-colors hover:bg-muted/50 sm:grid-cols-[minmax(0,1fr)_72px_72px_130px_130px] sm:px-4', selected && 'bg-brand-soft/60 hover:bg-brand-soft')}>
               <span className={cn('truncate font-medium', selected ? 'text-brand-dark' : 'text-foreground')}>{row.employee_name}
                 {row.revised_tasks > 0 && <span className="block text-xs font-medium text-amber-700 dark:text-amber-400">ETA changed on {row.revised_tasks} {row.revised_tasks === 1 ? 'task' : 'tasks'}</span>}
+                {row.half_day_work > 0 && <span className="block text-xs font-medium text-amber-700">{row.half_day_work} due during half-day leave, not counted</span>}
               </span>
               <span className="text-right text-muted-foreground tabular-nums"><span className="sm:hidden">Planned </span>{row.score.planned}</span>
               <span className={cn('hidden text-right tabular-nums sm:block', row.score.notDone ? 'font-medium text-destructive' : 'text-muted-foreground')}>{row.score.notDone}</span>
@@ -355,7 +357,7 @@ export default function MisView({ initialData }) {
             <td className={cn('px-2 py-2.5 text-right tabular-nums', row.score.notDone ? 'font-medium text-destructive' : 'text-muted-foreground')}>{row.score.notDone}</td>
             <td className="px-2 py-2.5"><Meter value={row.score.notDonePercent} color={NOT_DONE} /></td>
             <td className="px-2 py-2.5"><Meter value={row.score.notOnTimePercent} color={NOT_ON_TIME} /></td>
-            <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">{row.pending}</td>
+            <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">{row.pending}{row.halfDay > 0 && <div className="text-[12.5px] whitespace-nowrap">{row.halfDay} half day</div>}</td>
           </tr>)}</tbody>
         </table>
       </div> : <ListEmpty icon="activity" title="No FMS steps due in this period" description="Pick another period or person." />}

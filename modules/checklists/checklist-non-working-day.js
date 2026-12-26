@@ -105,7 +105,7 @@ async function loadAllOpenChecklistItems(admin) {
   for (let from = 0; ; from += pageSize) {
     const response = await admin
       .from('checklist_items')
-      .select('id,employee_id,due_date,due_at,status')
+      .select('id,employee_id,due_date,due_at,status,half_day')
       .in('status', activeChecklistStatuses)
       .order('due_date', { ascending: true })
       .order('id', { ascending: true })
@@ -180,7 +180,7 @@ export async function reconcileOpenChecklistItemsForNonWorkingDays(admin, now = 
       nonWorkingIds.push(item.id);
       return;
     }
-    if (item.status !== 'pending' || !item.due_at) return;
+    if (item.status !== 'pending' || !item.due_at || item.half_day) return;
     const dueAt = new Date(item.due_at);
     if (!Number.isNaN(dueAt.getTime()) && dueAt.getTime() < nowTime) overdueIds.push(item.id);
   });

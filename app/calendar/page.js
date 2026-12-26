@@ -17,7 +17,7 @@ async function loadCalendarData(session) {
     session.client.from('employees').select('id,name,email,active,role').order('name'),
   ]);
   if (employeeResponse.error) return null;
-  return { employee: session.employee, employees: employeeResponse.data || [], holidays: configured.holidays || [], employeeLeave: configured.employeeLeave || [] };
+  return { employee: session.employee, employees: employeeResponse.data || [], holidays: configured.holidays || [], employeeLeave: configured.employeeLeave || [], halfDays: configured.halfDays || [] };
 }
 
 export default async function CalendarPage() {

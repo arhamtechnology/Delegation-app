@@ -123,7 +123,7 @@ export default function ChecklistDetailScreen() {
   }
 
   const status = getChecklistStatus(checklist);
-  const statusLabels = { pending: 'Pending', overdue: 'Overdue', completed: 'Completed', deactivated: 'Deactivated' };
+  const statusLabels = { pending: 'Pending', overdue: 'Overdue', half_day: 'Half day', completed: 'Completed', deactivated: 'Deactivated' };
 
   return (
     <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
@@ -133,7 +133,7 @@ export default function ChecklistDetailScreen() {
       </Button>
       <Card variant="default" style={styles.card}>
         <Text style={styles.checklistTitleText}>{checklist.task}</Text>
-        <Badge variant={status === 'overdue' ? 'destructive' : status === 'completed' ? 'success' : 'brand'}>
+        <Badge variant={status === 'overdue' ? 'destructive' : status === 'completed' ? 'success' : status === 'half_day' ? 'warning' : 'brand'}>
           {statusLabels[status]}
         </Badge>
         <Text style={styles.infoValue}>

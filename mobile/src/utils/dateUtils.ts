@@ -57,8 +57,9 @@ export function isDueSoon(dueAt: string | Date | null | undefined, minutes: numb
 }
 
 // Same rules as the web app: closed/not_required or completed_at means done; an open task past its eta is overdue.
-export function getTaskStatus(task: { status: string; eta?: string; completed_at?: string | null }): 'pending' | 'overdue' | 'completed' {
+export function getTaskStatus(task: { status: string; eta?: string; completed_at?: string | null; half_day?: boolean }): 'pending' | 'overdue' | 'half_day' | 'completed' {
   if (task.status === 'closed' || task.status === 'not_required' || task.completed_at) return 'completed';
+  if (task.half_day) return 'half_day';
   if (task.eta && new Date(task.eta) < new Date()) return 'overdue';
   return 'pending';
 }

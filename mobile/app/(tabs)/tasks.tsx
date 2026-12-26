@@ -50,6 +50,7 @@ export default function TasksScreen() {
         .from('tasks')
         .select(`
           *,
+          half_day,
           assignee:employees!tasks_assignee_id_fkey(id, name, username)
         `)
         .eq('assignee_id', user.id)
@@ -85,7 +86,7 @@ export default function TasksScreen() {
     if (filter === 'all') return true;
     if (filter === 'overdue') return status === 'overdue';
     if (filter === 'completed') return status === 'completed';
-    return status === 'pending';
+    return status === 'pending' || status === 'half_day';
   }).sort((a, b) => Number(getTaskStatus(a) === 'completed') - Number(getTaskStatus(b) === 'completed'));
 
   if (loading) {
@@ -168,12 +169,14 @@ function TaskCard({ task, status, onPress }: any) {
   const statusColors: any = {
     pending: colors.brand,
     overdue: colors.destructive,
+    half_day: colors.warning,
     completed: colors.success,
   };
 
   const statusLabels: any = {
     pending: 'Pending',
     overdue: 'Overdue',
+    half_day: 'Half day',
     completed: 'Completed',
   };
 
@@ -215,7 +218,7 @@ function TaskCard({ task, status, onPress }: any) {
           {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
         </Badge>
         <Badge 
-          variant={status === 'overdue' ? 'destructive' : status === 'completed' ? 'success' : 'brand'}
+          variant={status === 'overdue' ? 'destructive' : status === 'completed' ? 'success' : status === 'half_day' ? 'warning' : 'brand'}
           size="sm"
         >
           {statusLabels[status]}

@@ -16,11 +16,11 @@ const mixedItems = [pendingTask, overdueTask, completedLateTask, activeChecklist
 test('1. pending item', () => assert.equal(getUnifiedWorkItemStatus(pendingTask, now), 'pending'));
 test('2. overdue item', () => assert.equal(getUnifiedWorkItemStatus(overdueTask, now), 'overdue'));
 test('3. completed past-due item keeps completion precedence', () => assert.equal(getUnifiedWorkItemStatus(completedLateTask, now), 'completed'));
-test('4. deactivated checklist item is not counted', () => assert.deepEqual(getWorkSummary([holidayChecklist], now), { total: 0, pending: 0, overdue: 0, completed: 0 }));
+test('4. deactivated checklist item is not counted', () => assert.deepEqual(getWorkSummary([holidayChecklist], now), { total: 0, pending: 0, overdue: 0, completed: 0, halfDay: 0 }));
 test('5. active checklist item is classified', () => assert.equal(getUnifiedWorkItemStatus(activeChecklist, now), 'pending'));
 test('6. regular task is classified', () => assert.equal(getWorkSummary([overdueTask], now).overdue, 1));
 test('7. checklist occurrence is classified', () => assert.equal(getWorkSummary([activeChecklist], now).pending, 1));
-test('8. mixed regular-task and checklist dataset is summarized', () => assert.deepEqual(getWorkSummary(mixedItems, now), { total: 4, pending: 2, overdue: 1, completed: 1 }));
+test('8. mixed regular-task and checklist dataset is summarized', () => assert.deepEqual(getWorkSummary(mixedItems, now), { total: 4, pending: 2, overdue: 1, completed: 1, halfDay: 0 }));
 test('9. total equals pending plus overdue plus completed', () => {
   const summary = getWorkSummary(mixedItems, now);
   assert.equal(summary.total, summary.pending + summary.overdue + summary.completed);
@@ -36,7 +36,7 @@ test('14. Sunday-deactivated checklist work is excluded', () => {
 test('15. completed checklist history remains completed on a non-working day', () => {
   const completedSunday = { ...holidayChecklist, status: 'deactivated', due_date: '2026-09-13', completed_at: '2026-09-13T06:00:00.000Z' };
   assert.equal(getUnifiedWorkItemStatus(completedSunday, now), 'completed');
-  assert.deepEqual(getWorkSummary([completedSunday], now), { total: 1, pending: 0, overdue: 0, completed: 1 });
+  assert.deepEqual(getWorkSummary([completedSunday], now), { total: 1, pending: 0, overdue: 0, completed: 1, halfDay: 0 });
 });
 
 test('16. MIS preserves nonzero task/checklist totals and employee-wise rows from the aggregate RPC', () => {

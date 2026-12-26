@@ -38,7 +38,7 @@ export async function getChecklistTemplatesPage({ page = 0, pageSize = 40, searc
   };
 }
 
-export async function getChecklistItems({ limit = 200, offset = 0, dueDate, dueDateFrom, dueDateTo, includeDeactivated = false, employeeId, status, nowIso = new Date().toISOString(), select = 'id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by,created_at,employee:employees!checklist_items_employee_id_fkey(id,name,email),template:checklist_templates!checklist_items_template_id_fkey(frequency,weekday,day_of_month,monthly_days,start_date,due_time)', client } = {}) {
+export async function getChecklistItems({ limit = 200, offset = 0, dueDate, dueDateFrom, dueDateTo, includeDeactivated = false, employeeId, status, nowIso = new Date().toISOString(), select = 'id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by,created_at,half_day,employee:employees!checklist_items_employee_id_fkey(id,name,email),template:checklist_templates!checklist_items_template_id_fkey(frequency,weekday,day_of_month,monthly_days,start_date,due_time)', client } = {}) {
   const businessDate = getBusinessDate(new Date(nowIso));
   let query = (client || supabaseBrowser())
     .from('checklist_items')
@@ -52,8 +52,8 @@ export async function getChecklistItems({ limit = 200, offset = 0, dueDate, dueD
   if (employeeId) query = query.eq('employee_id', employeeId);
   if (!includeDeactivated) query = query.neq('status', 'deactivated');
   if (status === 'completed') query = query.or('status.eq.completed,completed_at.not.is.null');
-  if (status === 'overdue') query = query.neq('status', 'completed').is('completed_at', null).or(`due_at.lt.${nowIso},and(due_at.is.null,due_date.lt.${businessDate})`);
-  if (status === 'pending') query = query.neq('status', 'completed').is('completed_at', null).or(`due_at.gte.${nowIso},and(due_at.is.null,due_date.gte.${businessDate})`);
+  if (status === 'overdue') query = query.eq('half_day', false).neq('status', 'completed').is('completed_at', null).or(`due_at.lt.${nowIso},and(due_at.is.null,due_date.lt.${businessDate})`);
+  if (status === 'pending') query = query.eq('half_day', false).neq('status', 'completed').is('completed_at', null).or(`due_at.gte.${nowIso},and(due_at.is.null,due_date.gte.${businessDate})`);
   const response = await query;
   return response.error ? { ...response, error: getChecklistSchemaError(response.error) } : response;
 }
@@ -65,11 +65,12 @@ export async function getChecklistDashboardData({ now = new Date(), client } = {
   const baseCountQuery = () => supabase.from('checklist_items').select('id', { count: 'exact', head: true }).neq('status', 'deactivated');
   const totalQuery = baseCountQuery();
   const completedQuery = baseCountQuery().or('status.eq.completed,completed_at.not.is.null');
-  const overdueQuery = baseCountQuery().neq('status', 'completed').is('completed_at', null).or(`due_at.lt.${nowIso},and(due_at.is.null,due_date.lt.${today})`);
-  const pendingQuery = baseCountQuery().neq('status', 'completed').is('completed_at', null).or(`due_at.gte.${nowIso},and(due_at.is.null,due_date.gte.${today})`);
+  // Work excused by a half day is neither overdue nor pending.
+  const overdueQuery = baseCountQuery().eq('half_day', false).neq('status', 'completed').is('completed_at', null).or(`due_at.lt.${nowIso},and(due_at.is.null,due_date.lt.${today})`);
+  const pendingQuery = baseCountQuery().eq('half_day', false).neq('status', 'completed').is('completed_at', null).or(`due_at.gte.${nowIso},and(due_at.is.null,due_date.gte.${today})`);
   const todayQuery = supabase
     .from('checklist_items')
-    .select('id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by,created_at,employee:employees!checklist_items_employee_id_fkey(id,name,email)')
+    .select('id,template_id,employee_id,task,due_date,due_at,status,completed_at,completed_by,created_at,half_day,employee:employees!checklist_items_employee_id_fkey(id,name,email)')
     .eq('due_date', today)
     .neq('status', 'deactivated')
     .order('due_at', { ascending: true })

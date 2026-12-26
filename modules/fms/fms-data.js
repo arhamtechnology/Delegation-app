@@ -5,7 +5,7 @@ import { fmsFlows } from '../work-model/fms-flows.mjs';
 import { resolveAssigneeName } from '../whatsapp/format.mjs';
 import { doerOf, dueAt, formatFmsWork, itemStatus, summarizeFmsSteps } from './fms.mjs';
 
-const itemSelect = 'key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at';
+const itemSelect = 'key,process,step,order_no,customer,ref,started_at,due_at,doer_id,done_at,half_day';
 const pageSize = 1000;
 const recentMs = 7 * 24 * 60 * 60000;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,7 +34,7 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
 async function loadOpenItems(admin) {
   const rows = [];
   for (;;) {
-    const { data, error } = await admin.from('fms_items').select('key,process,step,started_at,due_at').is('done_at', null).eq('cancelled', false)
+    const { data, error } = await admin.from('fms_items').select('key,process,step,started_at,due_at,half_day').is('done_at', null).eq('cancelled', false)
       .order('key').range(rows.length, rows.length + pageSize - 1);
     if (error) throw error;
     rows.push(...data);
