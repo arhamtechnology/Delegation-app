@@ -7,7 +7,7 @@ import { dedupeWorkItems, getWorkItemStatus, sortWorkItemsChronologically, toChe
 import { getWorkQueryError } from '../work-model/work-list.mjs';
 import { fromWorkListRow, workListSelect } from './work-list-query';
 
-async function loadEveryPage(loadPage, pageSize) {
+export async function loadEveryPage(loadPage, pageSize) {
   const rows = [];
   for (let offset = 0; ; offset += pageSize) {
     const response = await loadPage(offset);

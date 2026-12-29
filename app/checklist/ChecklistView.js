@@ -3,6 +3,7 @@
 import { canManageWork } from '../../modules/identity/roles.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AppShell from '../../components/AppShell';
+import ExportMenu from '../../components/ExportMenu';
 import { Icon } from '../../components/Icons';
 import { Modal } from '../../components/UI';
 import { ClearFiltersButton, FilterSelect, HalfDayNote, InlineError, ListEmpty, ListGroup, ListSkeleton, PersonChip, StatStrip, StatusIcon, Surface, SurfaceHeader, Toolbar, ToolbarSearch } from '../../components/Workflow';
@@ -12,11 +13,13 @@ import { cn } from '@/lib/utils';
 import { getAccessToken, getCurrentEmployee, peekCurrentEmployee } from '../../modules/identity/auth';
 import { peekQuery, queryKey, setQuery } from '../../lib/query-cache';
 import { checklistFrequencies, checklistWeekdays, formatChecklistDays, formatChecklistDueAt, formatChecklistTime, formatEmployeeId, getBusinessDate, getChecklistStatus } from '../../modules/checklists/checklist-data';
+import { getChecklistTables } from '../../modules/checklists/checklist-export';
 import { getChecklistTemplatesPage } from '../../modules/checklists/checklist-queries';
 import { ensureChecklistGeneratedToday, setChecklistCompletion, triggerChecklistGeneration } from '../../modules/checklists/checklist-actions';
 import { isFreshRender } from '../../lib/render-freshness';
 import { loadChecklistData } from '../../modules/checklists/checklist-pages';
 import { getPageCount, WORK_PAGE_SIZE } from '../../modules/work-model/work-list.mjs';
+import { loadEveryPage } from '../../modules/work/follow-up-queries';
 import AssignedChecklists from '../../components/AssignedChecklists';
 import { Spinner } from '../../components/Loader';
 import { ProofDialog } from '../../components/TaskProof';
@@ -309,7 +312,26 @@ export default function ChecklistView({ initialData }) {
 
   const filtersActive = Boolean(templateSearch.trim() || templateEmployeeFilter !== 'all' || templateFrequencyFilter !== 'all' || templateStatusFilter !== 'all');
   function clearTemplateFilters() { setTemplateSearch(''); setTemplateEmployeeFilter('all'); setTemplateFrequencyFilter('all'); setTemplateStatusFilter('all'); setTemplatePage(0); }
-  const titleAction = canManage ? <><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={openImport}><Icon name="upload" size={15} />Import XLSX</Button><Button size="sm" className="h-8 gap-1.5" onClick={openCreate}><Icon name="plus" size={15} />Add checklist</Button></> : null;
+  // Every template the filters match, not only the page on screen.
+  async function loadChecklistReport(byPerson) {
+    const pageSize = 1000;
+    const search = templateSearch.trim();
+    const { data: rows, error: loadError } = await loadEveryPage((offset) => getChecklistTemplatesPage({ page: offset / pageSize, pageSize, search, employeeId: templateEmployeeFilter, frequency: templateFrequencyFilter, status: templateStatusFilter, includeCount: false }), pageSize);
+    if (loadError) throw loadError;
+    return {
+      title: 'Checklist report',
+      fileName: `checklist-${byPerson ? 'person-wise-' : ''}${today}`,
+      pagePerTable: byPerson,
+      details: [
+        `Person: ${employees.find((employee) => employee.id === templateEmployeeFilter)?.name || 'Everyone'}`,
+        `Repeats: ${checklistFrequencies.find((frequency) => frequency.value === templateFrequencyFilter)?.label || 'Any'}`,
+        `Status: ${templateStatusFilter === 'all' ? 'Any' : templateStatusFilter === 'active' ? 'Active' : 'Inactive'}`,
+        ...(search ? [`Search: ${search}`] : []),
+      ],
+      tables: getChecklistTables(rows, byPerson),
+    };
+  }
+  const titleAction = canManage ? <><ExportMenu personWise loadReport={loadChecklistReport} onError={setError} /><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={openImport}><Icon name="upload" size={15} />Import XLSX</Button><Button size="sm" className="h-8 gap-1.5" onClick={openCreate}><Icon name="plus" size={15} />Add checklist</Button></> : null;
   const pending = todayItems.filter((item) => getChecklistStatus(item) !== 'completed');
   const done = todayItems.filter((item) => getChecklistStatus(item) === 'completed');
   return <AppShell title="Checklist" description={canManage ? 'Recurring daily, weekly, and monthly work for employees.' : 'Tick off your recurring work as you finish it.'} actions={titleAction}>

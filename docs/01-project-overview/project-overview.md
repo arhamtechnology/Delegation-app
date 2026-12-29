@@ -75,7 +75,7 @@ The Delegation App operates in the **work management** domain, specifically focu
 | **Task Management** | Create, update, complete, delete tasks; statuses (pending, followup, delayed, submitted, closed, not_required); priorities (normal, high, critical); attachments, proof requirements, completion notes |
 | **Checklist System** | Template CRUD (daily/weekly/every_15_days/monthly); automated generation via Vercel Cron; completion/reopen; bulk operations; Excel import; non-working day handling |
 | **Dashboard** | Unified metrics (total, pending, overdue, completed); today's work view (tasks + checklists); chronological sorting |
-| **MIS Reports** | Employee-wise performance; status breakdowns; work type mix; date/employee/status/priority filters; CSV export |
+| **MIS Reports** | Employee-wise performance; status breakdowns; work type mix; date/employee/status/priority filters; Excel/PDF export |
 | **Notifications** | Real-time (Supabase Realtime); types (task_created, task_updated, task_completed, checklist_created, checklist_updated, checklist_completed, checklist_deactivated, checklist_non_working_day_deactivated); mark read, pagination |
 | **Employee Management** | Add (creates Auth user + employee row), edit, delete (with work transfer), password reset, role/active status management |
 | **Calendar** | National holidays CRUD; employee leave management; preview/deactivate non-working day items; reconciliation |

@@ -38,7 +38,7 @@ function normalizeChoice(value, allowed) {
 }
 
 export function normalizeWorkListRequest(input = {}) {
-  const pageSize = Math.min(100, Math.max(1, Number.parseInt(input.pageSize, 10) || WORK_PAGE_SIZE));
+  const pageSize = Math.min(1000, Math.max(1, Number.parseInt(input.pageSize, 10) || WORK_PAGE_SIZE));
   const page = Math.max(0, Number.parseInt(input.page, 10) || 0);
   return {
     page,

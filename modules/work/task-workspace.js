@@ -1,12 +1,12 @@
 import { workspaceRole } from '../identity/workspace-access.mjs';
 import { canManageWork } from '../identity/roles.mjs';
 import { getActiveEmployees } from '../identity/employee-directory';
-import { getFollowUpWorkItems } from './follow-up-queries';
+import { getFollowUpWorkItems, loadEveryPage } from './follow-up-queries';
 import { getWorkItemsPage } from './work-list-query';
 import { getWorkReport } from './work-report';
 import { supabaseBrowser } from '../../lib/supabase-browser';
 import { attachEtaFollowUps } from '../work-model/eta-follow-ups.mjs';
-import { getWorkItemStatus } from '../work-model/work-items.mjs';
+import { dedupeWorkItems, getWorkItemStatus } from '../work-model/work-items.mjs';
 import { WORK_PAGE_SIZE } from '../work-model/work-list.mjs';
 
 export const workStatuses = ['pending', 'overdue', 'half_day', 'completed'];
@@ -84,6 +84,16 @@ export async function loadTasksPage({ role, employeeId, filters, page = 0, pageS
   const hasCount = workResponse.count !== null && workResponse.count !== undefined;
   const workItems = await attachEtaFollowUps(client || supabaseBrowser(), workResponse.data || []);
   return { data: { workItems, total: hasCount ? workResponse.count : undefined, summary: summaryResponse.data?.summary }, error: null };
+}
+
+/** Every item the filters match, for exports. */
+export async function loadAllTasks(request) {
+  const pageSize = 1000;
+  const { data, error } = await loadEveryPage(async (offset) => {
+    const response = await loadTasksPage({ ...request, page: offset / pageSize, pageSize, withSummary: false });
+    return { data: response.data?.workItems, error: response.error };
+  }, pageSize);
+  return { data: dedupeWorkItems(data), error };
 }
 
 export async function loadTasksData({ employee, client, filters }) {

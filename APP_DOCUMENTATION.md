@@ -273,7 +273,7 @@ checklist_freq:  'daily' | 'weekly' | 'every_15_days' | 'monthly'
 - Date range filtering, employee filter, work type filter, status filter
 
 **Drill-down**: Click employee row → detailed work list with pagination
-**Export**: CSV download for overall or employee-specific data
+**Export**: Excel and PDF download for overall or employee-specific data. EAs and admins can also export Tasks and Checklist, as one list or person-wise; exports follow the filters on screen.
 
 ### 7. Notifications
 

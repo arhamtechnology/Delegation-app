@@ -209,7 +209,7 @@ test('Task creation enforces RLS', async () => {
 | **Task Creation** | 1. Manager creates task 2. Assigns to doer 3. Doer logs in | Task visible to doer, notification sent |
 | **Checklist Generation** | 1. Create template 2. Trigger generation 3. Doer completes | Item created, status updates, notification |
 | **Employee Invitation** | 1. Super admin adds employee 2. Email sent 3. Employee sets password | Employee can login, appears in roster |
-| **MIS Report** | 1. Manager opens `/mis` 2. Applies filters 3. Exports CSV | Data loads, filters work, CSV downloads |
+| **MIS Report** | 1. Manager opens `/mis` 2. Applies filters 3. Exports Excel and PDF | Data loads, filters work, both files download |
 
 ### 6.2 Recommended E2E Automation
 
@@ -382,7 +382,7 @@ export default function() {
 | F-041 | Filter by date | Set date range | Data filtered |
 | F-042 | Filter by employee | Select employee | Single employee data |
 | F-043 | Drill down | Click employee row | Detail view opens |
-| F-044 | Export CSV | Click export | CSV downloads |
+| F-044 | Export report | Click Export, pick Excel or PDF | File downloads |
 
 ### 10.2 Non-Functional Test Scenarios
 

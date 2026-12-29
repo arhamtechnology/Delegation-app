@@ -431,7 +431,7 @@ Client: DashboardView hydrates with initialData
 - Status breakdowns with progress bars
 - Work type mix (tasks vs checklist)
 - Multi-dimensional filtering
-- CSV export
+- Excel and PDF export
 
 ### 7.2 Key Components
 
@@ -527,7 +527,7 @@ $$;
 - Filter panel (date range, employee, work type, status, priority, search)
 - Summary cards + employee table with progress bars
 - Drill-down: click row → paginated detail view
-- Export: CSV download (overall or employee-specific)
+- Export: Excel or PDF with every section (overall or employee-specific)
 
 ### 7.3 Validation
 

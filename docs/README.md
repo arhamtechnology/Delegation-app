@@ -31,7 +31,7 @@ The application is designed for deployment on **Vercel** with Supabase as the ba
 |------------|-------------|
 | **Task Management** | Ad-hoc task delegation with mandatory ETA, priority, assignee, status tracking |
 | **Recurring Checklists** | Automated daily/weekly/biweekly/monthly checklist generation via Vercel Cron |
-| **MIS Reports** | Employee-wise performance dashboards with filtering, drill-down, and CSV export |
+| **MIS Reports** | Employee-wise performance dashboards with filtering, drill-down, and Excel/PDF export |
 | **Notifications** | Real-time in-app notification center with Supabase Realtime |
 | **Calendar & Non-Working Days** | National holidays, employee leave, automatic checklist deactivation |
 | **Employee Management** | Role-based access control (super_admin, assigner, ea, doer) |

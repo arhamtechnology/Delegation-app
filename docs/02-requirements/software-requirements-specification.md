@@ -122,7 +122,7 @@ The Delegation App enables workspace managers to delegate tasks, manage recurrin
 | FR-062 | Work type mix (Tasks vs Checklist) | High | Implemented |
 | FR-063 | Date range filtering, employee filter, work type filter, status filter, priority filter | High | Implemented |
 | FR-064 | Drill-down: click employee row → detailed work list with pagination | High | Implemented |
-| FR-065 | CSV download for overall or employee-specific data | High | Implemented |
+| FR-065 | Excel and PDF download for overall or employee-specific data; Tasks and Checklist export the same way, also person-wise (EAs and admins) | High | Implemented |
 
 ### 2.7 Notifications
 
@@ -308,7 +308,7 @@ The Delegation App enables workspace managers to delegate tasks, manage recurrin
 | AC-002 | Task creation by manager | Manager creates task with all required fields → task appears in assignee's list; notification sent |
 | AC-003 | Checklist generation (Cron) | Daily at 00:30 UTC → items generated for due templates; deactivated for non-working days |
 | AC-004 | Checklist completion by doer | Doer completes item → status=completed, completed_at set, notification to template creator |
-| AC-005 | MIS report generation | Manager opens `/mis` → report loads with employee rows, filters work, CSV exports |
+| AC-005 | MIS report generation | Manager opens `/mis` → report loads with employee rows, filters work, Excel and PDF export |
 | AC-006 | Employee invitation | Super_admin adds employee → Auth user created, email sent with setup link, employee row created |
 | AC-007 | Password reset flow | User clicks forgot password → email received → link works → new password set → login succeeds |
 | AC-008 | Non-working day deactivation | Sunday/holiday/leave date → checklist items created with status=deactivated; preview shows correct items |

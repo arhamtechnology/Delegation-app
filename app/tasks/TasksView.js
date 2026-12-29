@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TaskEtaDialog from '../../components/TaskEtaDialog';
 import { FollowUpEtaDialog } from '../../components/FollowUpEta';
 import AppShell from '../../components/AppShell';
+import ExportMenu from '../../components/ExportMenu';
 import { Icon } from '../../components/Icons';
 import { Modal } from '../../components/UI';
 import { ClearFiltersButton, FilterDate, FilterSelect, InlineError, Kbd, ListEmpty, ListGroup, StatStrip, Surface, Toolbar, ToolbarSearch } from '../../components/Workflow';
@@ -21,7 +22,8 @@ import { canCompleteTask, createTask, setTaskCompletion } from '../../modules/ta
 import { getWorkItemStatus } from '../../modules/work-model/work-items.mjs';
 import { getPageCount } from '../../modules/work-model/work-list.mjs';
 import { isFreshRender } from '../../lib/render-freshness';
-import { isValidDateFilter, loadTasksPage, loadTasksWorkspace, parseTaskFilters, SECTION_PAGE_SIZE, taskSectionStatuses } from '../../modules/work/task-workspace';
+import { getTaskTables } from '../../modules/work/export-tables.mjs';
+import { isValidDateFilter, loadAllTasks, loadTasksPage, loadTasksWorkspace, parseTaskFilters, SECTION_PAGE_SIZE, taskSectionStatuses } from '../../modules/work/task-workspace';
 import AssignedChecklists from '../../components/AssignedChecklists';
 import { Spinner } from '../../components/Loader';
 import { ProofDialog, ProofPrompt } from '../../components/TaskProof';
@@ -276,6 +278,30 @@ export default function TasksView({ initialData }) {
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
   }
 
+  // Every row the filters match, not only the pages on screen, in the same status order.
+  async function loadTaskReport(byPerson) {
+    const filters = { employee: employeeFilter, workType, priority, date: dateFilter, followUp: followUpFilter };
+    const lists = await Promise.all(visibleStatuses.map((sectionStatus) => loadAllTasks({ role: taskRole, employeeId: taskEmployeeId, filters: { ...filters, status: sectionStatus }, search: search.trim() })));
+    const failed = lists.find((list) => list.error);
+    if (failed) throw failed.error;
+    const label = workType === 'checklist' ? 'Checklist work' : workType === 'task' || taskData.tasksOnly ? 'Tasks' : 'All work';
+    return {
+      title: 'Task report',
+      fileName: `tasks-${byPerson ? 'person-wise-' : ''}${getLocalDateInputValue()}`,
+      pagePerTable: byPerson,
+      details: [
+        `Work: ${label}`,
+        `Person: ${employees.find((employee) => employee.id === employeeFilter)?.name || 'Everyone'}`,
+        `Status: ${status === 'all' ? 'Any' : workStatusGroups.find((group) => group.status === status).title}`,
+        ...(priority !== 'all' ? [`Priority: ${priority}`] : []),
+        ...(dateFilter ? [`Due: ${dateFilter}`] : []),
+        ...(followUpFilter !== 'all' ? ['Only follow-ups'] : []),
+        ...(search.trim() ? [`Search: ${search.trim()}`] : []),
+      ],
+      tables: getTaskTables(lists.flatMap((list) => list.data), byPerson),
+    };
+  }
+
   const rowMenu = (workItem) => canCreate && (workItem.kind !== 'checklist' || getWorkItemStatus(workItem) !== 'completed') ? <DropdownMenu>
     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="size-8 text-muted-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Actions for ${workItem.title}`}><Icon name="more" size={16} /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-40">
@@ -287,7 +313,7 @@ export default function TasksView({ initialData }) {
     </DropdownMenuContent>
   </DropdownMenu> : null;
 
-  return <AppShell title="Tasks" description="Create, prioritize, and keep every assignment moving." actions={taskData ? <Button size="sm" className="h-8 gap-1.5 px-3" onClick={openCreateModal}><Icon name="plus" size={15} />{personal ? 'Add my task' : 'Create task'}<Kbd className="ml-1 hidden border-white/25 bg-white/15 text-white sm:inline-flex">C</Kbd></Button> : null}>
+  return <AppShell title="Tasks" description="Create, prioritize, and keep every assignment moving." actions={taskData ? <>{canCreate && <ExportMenu personWise loadReport={loadTaskReport} onError={setError} />}<Button size="sm" className="h-8 gap-1.5 px-3" onClick={openCreateModal}><Icon name="plus" size={15} />{personal ? 'Add my task' : 'Create task'}<Kbd className="ml-1 hidden border-white/25 bg-white/15 text-white sm:inline-flex">C</Kbd></Button></> : null}>
     {taskData && <StatStrip items={[
       { label: 'Total', value: allLoaded ? grandTotal : null, icon: 'clipboard' },
       ...taskSectionStatuses.map((sectionStatus) => ({ label: workStatusGroups.find((group) => group.status === sectionStatus).title, value: sections[sectionStatus].loaded && visibleStatuses.includes(sectionStatus) ? sections[sectionStatus].total : null, status: sectionStatus, tone: sectionStatus === 'overdue' ? 'danger' : undefined })),

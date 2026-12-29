@@ -13,7 +13,7 @@ export function getChecklistSchemaError(error) {
 }
 
 export async function getChecklistTemplatesPage({ page = 0, pageSize = 40, search = '', employeeId, frequency = 'all', status = 'all', signal, includeCount = true, client } = {}) {
-  const normalizedPageSize = Math.min(100, Math.max(1, Number(pageSize) || 40));
+  const normalizedPageSize = Math.min(1000, Math.max(1, Number(pageSize) || 40));
   const normalizedPage = Math.max(0, Number(page) || 0);
   let query = (client || supabaseBrowser())
     .from('checklist_template_list')

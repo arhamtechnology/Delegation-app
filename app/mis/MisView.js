@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '../../components/AppShell';
+import ExportMenu from '../../components/ExportMenu';
 import { Icon } from '../../components/Icons';
 import { FilterDate, FilterSelect, InlineError, ListEmpty, ListSkeleton, StatStrip, Surface, SurfaceHeader, Toolbar } from '../../components/Workflow';
 import { WorkColumnsHeader, WorkItemRow } from '../../components/WorkList';
@@ -16,7 +17,8 @@ import { loadMisData, loadMisFms } from '../../modules/work/mis';
 import { formatPeriod, getMisScore, getPeriodRange, getTrendBuckets, misPeriods, shiftPeriod } from '../../modules/work/mis-period.mjs';
 import { getWorkReport } from '../../modules/work/work-report';
 import { getWorkItemsPage } from '../../modules/work/work-list-query';
-import { getWorkItemStatus } from '../../modules/work-model/work-items.mjs';
+import { getMisTables, outcomeLabels } from '../../modules/work/export-tables.mjs';
+import { loadEveryPage } from '../../modules/work/follow-up-queries';
 import { attachEtaFollowUps, followUpReportLimit, loadEtaFollowUpReport } from '../../modules/work-model/eta-follow-ups.mjs';
 import { fmsFlows } from '../../modules/work-model/fms-flows.mjs';
 import { supabaseBrowser } from '../../lib/supabase-browser';
@@ -35,22 +37,6 @@ function formatDateTime(value, withTime = true) {
 
 const kindLabels = { task: 'Task', checklist: 'Checklist', fms: 'FMS' };
 const fmsFlowLinks = new Map(Object.entries(fmsFlows).map(([slug, flow]) => [flow.process, { title: flow.title, href: `/fms/${slug}` }]));
-const outcomeLabels = { waiting: 'Waiting', missed: 'Follow-up ETA missed', kept: 'Done by follow-up ETA', late: 'Done after follow-up ETA', closed: 'Closed, not done' };
-
-function escapeCsv(value) {
-  return `"${String(value ?? '').replaceAll('"', '""')}"`;
-}
-
-function csvDateAndTime(value) {
-  if (!value) return ['', ''];
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return ['', ''];
-  const options = { timeZone: getChecklistTimeZone() };
-  return [
-    new Intl.DateTimeFormat('en-CA', { ...options, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date),
-    new Intl.DateTimeFormat('en-GB', { ...options, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date),
-  ];
-}
 
 const percent = (value) => (value === null ? '–' : `${value}%`);
 const rowScore = (row) => getMisScore({ completed: row.completed_work, overdue: row.overdue_work, onTime: row.on_time_work });
@@ -251,33 +237,30 @@ export default function MisView({ initialData }) {
     setMode(nextMode);
   }
 
-  function exportCsv() {
-    const header = person
-      ? ['Type', 'Employee', 'Task', 'Priority', 'Status', 'Half Day Leave', 'MIS Due Date', 'MIS Due Time', 'ETA Changed', 'Revised Date', 'Revised Time', 'Completed Date', 'Completed Time']
-      : ['Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)', 'Half day (not counted)', 'Tasks with ETA changes'];
-    const values = person
-      ? detailWorkItems.map((workItem) => {
-        const [dueDate, dueTime] = csvDateAndTime(workItem.kind === 'checklist' ? workItem.due_at : workItem.eta);
-        const [completedDate, completedTime] = csvDateAndTime(workItem.completed_at);
-        return [workItem.kind === 'checklist' ? 'Checklist' : 'Task', workItem.employeeName || workItem.assignee?.name || '', workItem.title || '', workItem.priority || 'normal', getWorkItemStatus(workItem).replace('_', ' '), workItem.half_day ? 'Yes' : 'No', dueDate || workItem.due_date || '', dueTime, workItem.eta_revised ? 'Yes' : 'No', ...csvDateAndTime(workItem.eta_revised ? workItem.current_eta : null), completedDate, completedTime];
-      })
-      : peopleRows.map((row) => [row.employee_name, row.score.planned, row.completed_work, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending_work, row.half_day_work || 0, row.revised_tasks || 0]);
-    const fmsLines = fmsRows.length ? [[], ['FMS'], ['Flow', 'Step', 'Employee', 'Planned', 'Done', 'Not done', 'Work not done %', 'Not done on time', 'Work not done on time %', 'Upcoming (not counted)', 'Half day (not counted)'],
-      ...fmsRows.map((row) => [row.flow.title, row.step_name, row.doer_name || 'Not assigned', row.score.planned, row.completed, row.score.notDone, percent(row.score.notDonePercent), row.score.notOnTime, percent(row.score.notOnTimePercent), row.pending, row.halfDay || 0])] : [];
-    const followUpRows = followUps.data.flatMap((work) => work.changes.map((change) => [kindLabels[work.kind], work.employeeName || '', work.title, ...csvDateAndTime(work.originalEta), ...csvDateAndTime(change.follow_up_eta), change.remark || '', change.created_by_name || '', ...csvDateAndTime(change.created_at), outcomeLabels[work.outcome], ...csvDateAndTime(work.completedAt)]));
-    const followUpLines = followUpRows.length ? [[], ['Follow-up ETAs'], ['Type', 'Employee', 'Work', 'Original Date', 'Original Time', 'Follow-up Date', 'Follow-up Time', 'Remarks', 'Followed up by', 'Followed up Date', 'Followed up Time', 'Result', 'Completed Date', 'Completed Time'], ...followUpRows] : [];
-    const csv = [[`MIS report: ${periodLabel}`], header, ...values, ...fmsLines, ...followUpLines].map((line) => line.map(escapeCsv).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `mis-${from || 'all'}-to-${to || 'all'}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+  // Every section of this page; a picked person's work comes in full, not only the page on screen.
+  async function loadMisReport() {
+    if (followUps.error || (fmsShown && fms.error)) throw new Error('Part of this report could not be loaded. Reload the page, then export again.');
+    let personWork = null;
+    if (person) {
+      const pageSize = 1000;
+      const response = await loadEveryPage((offset) => getWorkItemsPage({ mis: true, page: offset / pageSize, pageSize, employeeId: employeeFilter, workType, fromDate: from, toDate: to, includeCount: false }), pageSize);
+      if (response.error) throw response.error;
+      personWork = response.data;
+    }
+    return {
+      title: 'MIS report',
+      fileName: `mis-${from || 'all'}-to-${to || 'all'}`,
+      details: [
+        `Period: ${periodLabel}`,
+        `Person: ${person ? selectedName : 'Everyone'}`,
+        `Work type: ${workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}`,
+        ...(followUps.truncated ? [`Only the latest ${followUpReportLimit} follow-ups`] : []),
+      ],
+      tables: getMisTables({ summary: shownCounts, score, buckets, peopleRows: person ? peopleRows.filter((row) => row.employee_id === employeeFilter) : peopleRows, personWork, fmsRows, followUps: followUps.data }),
+    };
   }
 
-  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><Button size="sm" className="h-8 gap-1.5" onClick={exportCsv} disabled={loading || detailLoading || followUps.loading || (fmsShown && fms.loading)}><Icon name="download" size={15} />Export CSV</Button></>}>
+  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><ExportMenu loadReport={loadMisReport} onError={setError} disabled={loading || !shownCounts || followUps.loading || (fmsShown && fms.loading)} /></>}>
     <div className="report-print-title">MIS REPORT</div>
     <div className="report-print-summary"><span>Period: {periodLabel}</span><span>Employee: {person ? selectedName : 'All employees'}</span><span>Work type: {workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}</span></div>
 

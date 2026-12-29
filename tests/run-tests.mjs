@@ -31,3 +31,4 @@ import './task-eta.test.mjs';
 import './eta-follow-ups.test.mjs';
 import './workspace-access.test.mjs';
 import './half-day.test.mjs';
+import './export-file.test.mjs';
