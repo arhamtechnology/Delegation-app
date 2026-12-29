@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TaskEtaDialog from '../../components/TaskEtaDialog';
 import { FollowUpEtaDialog } from '../../components/FollowUpEta';
 import AppShell from '../../components/AppShell';
-import ExportMenu from '../../components/ExportMenu';
+import ExportButton from '../../components/ExportButton';
 import { Icon } from '../../components/Icons';
 import { Modal } from '../../components/UI';
 import { ClearFiltersButton, FilterDate, FilterSelect, InlineError, Kbd, ListEmpty, ListGroup, StatStrip, Surface, Toolbar, ToolbarSearch } from '../../components/Workflow';
@@ -279,19 +279,19 @@ export default function TasksView({ initialData }) {
   }
 
   // Every row the filters match, not only the pages on screen, in the same status order.
-  async function loadTaskReport(byPerson) {
-    const filters = { employee: employeeFilter, workType, priority, date: dateFilter, followUp: followUpFilter };
+  async function loadTaskReport({ employeeId, employeeName, byPerson }) {
+    const filters = { employee: employeeId, workType, priority, date: dateFilter, followUp: followUpFilter };
     const lists = await Promise.all(visibleStatuses.map((sectionStatus) => loadAllTasks({ role: taskRole, employeeId: taskEmployeeId, filters: { ...filters, status: sectionStatus }, search: search.trim() })));
     const failed = lists.find((list) => list.error);
     if (failed) throw failed.error;
     const label = workType === 'checklist' ? 'Checklist work' : workType === 'task' || taskData.tasksOnly ? 'Tasks' : 'All work';
     return {
       title: 'Task report',
-      fileName: `tasks-${byPerson ? 'person-wise-' : ''}${getLocalDateInputValue()}`,
+      fileName: `tasks-${getLocalDateInputValue()}`,
       pagePerTable: byPerson,
       details: [
         `Work: ${label}`,
-        `Person: ${employees.find((employee) => employee.id === employeeFilter)?.name || 'Everyone'}`,
+        `Person: ${employeeName}`,
         `Status: ${status === 'all' ? 'Any' : workStatusGroups.find((group) => group.status === status).title}`,
         ...(priority !== 'all' ? [`Priority: ${priority}`] : []),
         ...(dateFilter ? [`Due: ${dateFilter}`] : []),
@@ -313,7 +313,7 @@ export default function TasksView({ initialData }) {
     </DropdownMenuContent>
   </DropdownMenu> : null;
 
-  return <AppShell title="Tasks" description="Create, prioritize, and keep every assignment moving." actions={taskData ? <>{canCreate && <ExportMenu personWise loadReport={loadTaskReport} onError={setError} />}<Button size="sm" className="h-8 gap-1.5 px-3" onClick={openCreateModal}><Icon name="plus" size={15} />{personal ? 'Add my task' : 'Create task'}<Kbd className="ml-1 hidden border-white/25 bg-white/15 text-white sm:inline-flex">C</Kbd></Button></> : null}>
+  return <AppShell title="Tasks" description="Create, prioritize, and keep every assignment moving." actions={taskData ? <>{canCreate && <ExportButton personWise employees={employees} employeeFilter={employeeFilter} loadReport={loadTaskReport} />}<Button size="sm" className="h-8 gap-1.5 px-3" onClick={openCreateModal}><Icon name="plus" size={15} />{personal ? 'Add my task' : 'Create task'}<Kbd className="ml-1 hidden border-white/25 bg-white/15 text-white sm:inline-flex">C</Kbd></Button></> : null}>
     {taskData && <StatStrip items={[
       { label: 'Total', value: allLoaded ? grandTotal : null, icon: 'clipboard' },
       ...taskSectionStatuses.map((sectionStatus) => ({ label: workStatusGroups.find((group) => group.status === sectionStatus).title, value: sections[sectionStatus].loaded && visibleStatuses.includes(sectionStatus) ? sections[sectionStatus].total : null, status: sectionStatus, tone: sectionStatus === 'overdue' ? 'danger' : undefined })),

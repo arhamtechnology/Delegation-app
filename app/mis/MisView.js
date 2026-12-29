@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '../../components/AppShell';
-import ExportMenu from '../../components/ExportMenu';
+import ExportButton from '../../components/ExportButton';
 import { Icon } from '../../components/Icons';
 import { FilterDate, FilterSelect, InlineError, ListEmpty, ListSkeleton, StatStrip, Surface, SurfaceHeader, Toolbar } from '../../components/Workflow';
 import { WorkColumnsHeader, WorkItemRow } from '../../components/WorkList';
@@ -40,6 +40,16 @@ const fmsFlowLinks = new Map(Object.entries(fmsFlows).map(([slug, flow]) => [flo
 
 const percent = (value) => (value === null ? '–' : `${value}%`);
 const rowScore = (row) => getMisScore({ completed: row.completed_work, overdue: row.overdue_work, onTime: row.on_time_work });
+
+// Worst on-time score first.
+function rankPeople(rows) {
+  return rows.map((row) => ({ ...row, score: rowScore(row) }))
+    .sort((left, right) => (right.score.notOnTimePercent ?? -1) - (left.score.notOnTimePercent ?? -1) || left.employee_name.localeCompare(right.employee_name));
+}
+
+function toFmsRows(rows) {
+  return rows.map((row) => ({ ...row, flow: fmsFlowLinks.get(row.process), score: getMisScore(row) })).filter((row) => row.flow);
+}
 
 function Legend() {
   return <div className="flex flex-wrap items-center gap-4 text-[13.5px] text-muted-foreground">
@@ -226,10 +236,11 @@ export default function MisView({ initialData }) {
   const score = getMisScore(shownCounts || {});
   const upcoming = shownCounts?.pending || 0;
   const buckets = getTrendBuckets(person ? personReport?.daily : daily, { from, to });
-  const peopleRows = employeeRows.map((row) => ({ ...row, score: rowScore(row) }))
-    .sort((left, right) => (right.score.notOnTimePercent ?? -1) - (left.score.notOnTimePercent ?? -1) || left.employee_name.localeCompare(right.employee_name));
-  const fmsRows = fmsShown ? fms.data.map((row) => ({ ...row, flow: fmsFlowLinks.get(row.process), score: getMisScore(row) })).filter((row) => row.flow) : [];
+  const peopleRows = rankPeople(employeeRows);
+  const fmsRows = fmsShown ? toFmsRows(fms.data) : [];
   const selectedName = employees.find((employee) => employee.id === employeeFilter)?.name || employeeRows.find((row) => row.employee_id === employeeFilter)?.employee_name || 'Selected person';
+  // People with work in the period stay pickable even after they leave the assignee list.
+  const exportEmployees = [...employees, ...employeeRows.filter((row) => row.employee_id && !employees.some((employee) => employee.id === row.employee_id)).map((row) => ({ id: row.employee_id, name: row.employee_name }))];
   const periodLabel = formatPeriod(mode, { from, to });
 
   function changeMode(nextMode) {
@@ -237,30 +248,40 @@ export default function MisView({ initialData }) {
     setMode(nextMode);
   }
 
-  // Every section of this page; a picked person's work comes in full, not only the page on screen.
-  async function loadMisReport() {
-    if (followUps.error || (fmsShown && fms.error)) throw new Error('Part of this report could not be loaded. Reload the page, then export again.');
-    let personWork = null;
-    if (person) {
-      const pageSize = 1000;
-      const response = await loadEveryPage((offset) => getWorkItemsPage({ mis: true, page: offset / pageSize, pageSize, employeeId: employeeFilter, workType, fromDate: from, toDate: to, includeCount: false }), pageSize);
-      if (response.error) throw response.error;
-      personWork = response.data;
-    }
+  // Every section of this page for the employee picked in the export dialog, who need not be the one on screen.
+  async function loadMisReport({ employeeId, employeeName }) {
+    const picked = employeeId === 'all' ? null : employeeId;
+    const pageSize = 1000;
+    const [report, work, fmsReport, followUpReport] = await Promise.all([
+      getWorkReport({ mis: true, employeeId: picked, workType, from, to }),
+      picked ? loadEveryPage((offset) => getWorkItemsPage({ mis: true, page: offset / pageSize, pageSize, employeeId: picked, workType, fromDate: from, toDate: to, includeCount: false }), pageSize) : { data: null, error: null },
+      fmsShown ? loadMisFms({ from, to, employeeId: picked }) : { data: [], error: null },
+      loadEtaFollowUpReport(supabaseBrowser(), { from, to, workType, employeeId: picked }),
+    ]);
+    const failed = [report, work, fmsReport, followUpReport].find((response) => response.error);
+    if (failed) throw failed.error;
     return {
       title: 'MIS report',
       fileName: `mis-${from || 'all'}-to-${to || 'all'}`,
       details: [
         `Period: ${periodLabel}`,
-        `Person: ${person ? selectedName : 'Everyone'}`,
+        `Person: ${employeeName}`,
         `Work type: ${workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}`,
-        ...(followUps.truncated ? [`Only the latest ${followUpReportLimit} follow-ups`] : []),
+        ...(followUpReport.truncated ? [`Only the latest ${followUpReportLimit} follow-ups`] : []),
       ],
-      tables: getMisTables({ summary: shownCounts, score, buckets, peopleRows: person ? peopleRows.filter((row) => row.employee_id === employeeFilter) : peopleRows, personWork, fmsRows, followUps: followUps.data }),
+      tables: getMisTables({
+        summary: report.data.summary,
+        score: getMisScore(report.data.summary),
+        buckets: getTrendBuckets(report.data.daily, { from, to }),
+        peopleRows: rankPeople(report.data.employees),
+        personWork: work.data,
+        fmsRows: toFmsRows(fmsReport.data),
+        followUps: followUpReport.data,
+      }),
     };
   }
 
-  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><ExportMenu loadReport={loadMisReport} onError={setError} disabled={loading || !shownCounts || followUps.loading || (fmsShown && fms.loading)} /></>}>
+  return <AppShell title="MIS reports" description="How much planned work was not done, and not done on time." actions={<><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => window.print()}><Icon name="download" size={15} />Print</Button><ExportButton employees={exportEmployees} employeeFilter={employeeFilter} loadReport={loadMisReport} disabled={loading} /></>}>
     <div className="report-print-title">MIS REPORT</div>
     <div className="report-print-summary"><span>Period: {periodLabel}</span><span>Employee: {person ? selectedName : 'All employees'}</span><span>Work type: {workType === 'all' ? 'All work' : workType === 'task' ? 'Tasks' : 'Checklist'}</span></div>
 

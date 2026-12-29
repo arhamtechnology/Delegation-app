@@ -3,7 +3,7 @@
 import { canManageWork } from '../../modules/identity/roles.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AppShell from '../../components/AppShell';
-import ExportMenu from '../../components/ExportMenu';
+import ExportButton from '../../components/ExportButton';
 import { Icon } from '../../components/Icons';
 import { Modal } from '../../components/UI';
 import { ClearFiltersButton, FilterSelect, HalfDayNote, InlineError, ListEmpty, ListGroup, ListSkeleton, PersonChip, StatStrip, StatusIcon, Surface, SurfaceHeader, Toolbar, ToolbarSearch } from '../../components/Workflow';
@@ -313,17 +313,17 @@ export default function ChecklistView({ initialData }) {
   const filtersActive = Boolean(templateSearch.trim() || templateEmployeeFilter !== 'all' || templateFrequencyFilter !== 'all' || templateStatusFilter !== 'all');
   function clearTemplateFilters() { setTemplateSearch(''); setTemplateEmployeeFilter('all'); setTemplateFrequencyFilter('all'); setTemplateStatusFilter('all'); setTemplatePage(0); }
   // Every template the filters match, not only the page on screen.
-  async function loadChecklistReport(byPerson) {
+  async function loadChecklistReport({ employeeId, employeeName, byPerson }) {
     const pageSize = 1000;
     const search = templateSearch.trim();
-    const { data: rows, error: loadError } = await loadEveryPage((offset) => getChecklistTemplatesPage({ page: offset / pageSize, pageSize, search, employeeId: templateEmployeeFilter, frequency: templateFrequencyFilter, status: templateStatusFilter, includeCount: false }), pageSize);
+    const { data: rows, error: loadError } = await loadEveryPage((offset) => getChecklistTemplatesPage({ page: offset / pageSize, pageSize, search, employeeId, frequency: templateFrequencyFilter, status: templateStatusFilter, includeCount: false }), pageSize);
     if (loadError) throw loadError;
     return {
       title: 'Checklist report',
-      fileName: `checklist-${byPerson ? 'person-wise-' : ''}${today}`,
+      fileName: `checklist-${today}`,
       pagePerTable: byPerson,
       details: [
-        `Person: ${employees.find((employee) => employee.id === templateEmployeeFilter)?.name || 'Everyone'}`,
+        `Person: ${employeeName}`,
         `Repeats: ${checklistFrequencies.find((frequency) => frequency.value === templateFrequencyFilter)?.label || 'Any'}`,
         `Status: ${templateStatusFilter === 'all' ? 'Any' : templateStatusFilter === 'active' ? 'Active' : 'Inactive'}`,
         ...(search ? [`Search: ${search}`] : []),
@@ -331,7 +331,7 @@ export default function ChecklistView({ initialData }) {
       tables: getChecklistTables(rows, byPerson),
     };
   }
-  const titleAction = canManage ? <><ExportMenu personWise loadReport={loadChecklistReport} onError={setError} /><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={openImport}><Icon name="upload" size={15} />Import XLSX</Button><Button size="sm" className="h-8 gap-1.5" onClick={openCreate}><Icon name="plus" size={15} />Add checklist</Button></> : null;
+  const titleAction = canManage ? <><ExportButton personWise employees={employees} employeeFilter={templateEmployeeFilter} loadReport={loadChecklistReport} /><Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={openImport}><Icon name="upload" size={15} />Import XLSX</Button><Button size="sm" className="h-8 gap-1.5" onClick={openCreate}><Icon name="plus" size={15} />Add checklist</Button></> : null;
   const pending = todayItems.filter((item) => getChecklistStatus(item) !== 'completed');
   const done = todayItems.filter((item) => getChecklistStatus(item) === 'completed');
   return <AppShell title="Checklist" description={canManage ? 'Recurring daily, weekly, and monthly work for employees.' : 'Tick off your recurring work as you finish it.'} actions={titleAction}>
