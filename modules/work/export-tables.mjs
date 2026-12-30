@@ -1,5 +1,6 @@
 import { getWorkspaceDate } from '../../lib/business-time.js';
 import { splitByPerson } from '../../lib/export-file.mjs';
+import { fmsFlowOf, fmsFlowTitle, fmsFlows, fmsRefLabel, formatFmsEta, formatFmsLate } from '../work-model/fms-flows.mjs';
 import { getWorkItemDueDateTime, getWorkItemStatus, hasTaskDueTime } from '../work-model/work-items.mjs';
 
 // Column definitions for the task and MIS exports. See lib/export-file.mjs for the shape.
@@ -106,4 +107,54 @@ export function getMisTables({ summary, score, buckets, peopleRows, personWork, 
     { name: 'FMS', columns: fmsColumns, rows: fmsRows },
     { name: 'Follow-up ETAs', columns: followUpColumns, rows: followUps.flatMap((item) => item.changes.map((change) => ({ ...item, change }))) },
   ];
+}
+
+// FMS tasks, as rows from loadFmsBoard.
+const fmsStatusLabels = { overdue: 'Overdue', pending: 'Pending', half_day: 'Half day', done: 'Done on time', late: 'Done late' };
+
+/** What the FMS export is ticked by. */
+export const fmsExportGroups = [
+  { id: 'doer', title: 'Doers', key: (row) => (row.doerName && row.doerId) || 'none', label: (row) => row.doerName || 'Not assigned' },
+  { id: 'flow', title: 'FMS', key: (row) => row.process, label: (row) => fmsFlowTitle(row.process), order: Object.values(fmsFlows).map((flow) => flow.process) },
+  { id: 'status', title: 'Status', key: (row) => row.status, label: (row) => fmsStatusLabels[row.status], order: Object.keys(fmsStatusLabels) },
+];
+
+/** @param {Record<string, Set<string>>} off unticked keys per group */
+export const filterFmsRows = (rows, off) => rows.filter((row) => fmsExportGroups.every(({ id, key }) => !off[id].has(key(row))));
+
+function getFmsLateBy(row, now = new Date()) {
+  if (!['overdue', 'late'].includes(row.status)) return '';
+  return formatFmsLate(row.due_at, row.done_at ? new Date(row.done_at) : now).replace(/ late$/, '');
+}
+
+export const fmsWorkColumns = [
+  { key: 'doer', label: 'Doer', width: 18, value: (row) => row.doerName || 'Not assigned' },
+  { key: 'flow', label: 'FMS', width: 16, value: (row) => fmsFlowTitle(row.process) },
+  { key: 'step', label: 'Step', width: 24, value: (row) => row.stepName },
+  { key: 'number', label: 'Order / card / shop', width: 22, value: (row) => row.order_no },
+  { key: 'customer', label: 'Customer / item', width: 28, value: (row) => row.customer },
+  { key: 'ref', label: 'Reference', width: 22, value: (row) => {
+    const label = fmsRefLabel(row.process, row.step);
+    return label && row.ref ? `${label}: ${row.ref}` : '';
+  } },
+  { key: 'eta', label: 'Time allowed', width: 16, value: (row) => {
+    const flow = fmsFlowOf(row.process);
+    return flow?.when || flow?.stepWhen?.[row.step] || formatFmsEta(row.etaMinutes);
+  } },
+  { key: 'started', label: 'Started', width: 20, type: 'date', value: (row) => row.started_at },
+  { key: 'due', label: 'Due', width: 20, type: 'date', value: (row) => row.due_at },
+  { key: 'status', label: 'Status', width: 13, value: (row) => fmsStatusLabels[row.status] },
+  { key: 'late', label: 'Late by', width: 12, value: (row) => getFmsLateBy(row) },
+  { key: 'done', label: 'Done on', width: 20, type: 'date', value: (row) => row.done_at },
+  { key: 'followUp', label: 'Follow-up ETA', width: 20, type: 'date', value: (row) => row.etaFollowUp?.follow_up_eta },
+  { key: 'remark', label: 'Follow-up remarks', width: 28, value: (row) => row.etaFollowUp?.remark },
+  { key: 'followUpBy', label: 'Followed up by', width: 18, value: (row) => row.etaFollowUp?.created_by_name },
+];
+
+/** Rows by doer, open work before done, earliest due first. */
+export function getFmsTables(rows, columns, byDoer) {
+  const [{ key, label }] = fmsExportGroups;
+  const sorted = [...rows].sort((left, right) => label(left).localeCompare(label(right)) || Boolean(left.done_at) - Boolean(right.done_at) || Date.parse(left.due_at) - Date.parse(right.due_at));
+  const table = { name: 'FMS tasks', columns, rows: sorted };
+  return byDoer ? splitByPerson(table, (row) => ({ id: key(row), name: label(row) })) : [table];
 }

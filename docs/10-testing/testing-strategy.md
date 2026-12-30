@@ -383,6 +383,7 @@ export default function() {
 | F-042 | Filter by employee | Select employee | Single employee data |
 | F-043 | Drill down | Click employee row | Detail view opens |
 | F-044 | Export report | Click Export, pick Excel or PDF | File downloads |
+| F-045 | Export FMS tasks | FMS Dashboard: Export, tick doers, FMS and details. FMS flow page: tick rows, Export | The file holds only the ticked tasks and details |
 
 ### 10.2 Non-Functional Test Scenarios
 

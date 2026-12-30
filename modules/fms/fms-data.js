@@ -25,7 +25,7 @@ export async function loadFmsBoard(admin, process, now = new Date()) {
   const items = [...open.data, ...recent.data].flatMap((item) => {
     const step = byKey.get(`${item.process}|${item.step}`);
     if (!step) return [];
-    return [{ ...item, stepName: step.name, seq: step.seq, doerName: names.get(doerOf(item, step)) || step.doerName, due_at: dueAt(item, step), status: itemStatus(item, step, now) }];
+    return [{ ...item, stepName: step.name, seq: step.seq, etaMinutes: step.eta_minutes, doerId: doerOf(item, step), doerName: names.get(doerOf(item, step)) || step.doerName, due_at: dueAt(item, step), status: itemStatus(item, step, now) }];
   });
   return { steps: stepRows, employees: employees.data, items: await attachEtaFollowUps(admin, items, (item) => item.key), loadedAt: now.toISOString() };
 }

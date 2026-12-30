@@ -3,12 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '../../../components/AppShell';
+import { FmsExportDialog } from '../../../components/FmsExport';
 import { FollowUpEtaNote } from '../../../components/FollowUpEta';
 import { FilterSelect, InlineError, ListEmpty, ListGroup, ListSkeleton, PersonChip, StatStrip, Surface, SurfaceHeader, Toolbar } from '../../../components/Workflow';
+import { Icon } from '../../../components/Icons';
+import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { getAccessToken } from '../../../modules/identity/auth';
 import { formatChecklistDueAt } from '../../../modules/checklists/checklist-time';
+import { fmsExportGroups } from '../../../modules/work/export-tables.mjs';
 import { fmsFlows, fmsRefLabel, formatFmsEta, formatFmsLate } from '../../../modules/work-model/fms-flows.mjs';
 
 const refreshMs = 60000;
@@ -99,12 +103,38 @@ function FlowSteps({ slug, flow, steps, onOpen }) {
   </Surface>;
 }
 
+/** Every flow's tasks for the export. The page's own filters choose what starts ticked; finished work starts unticked. */
+function DashboardExport({ process, who, onClose }) {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const boards = await Promise.all(Object.values(fmsFlows).map((flow) => fetchFms(`/api/fms?process=${encodeURIComponent(flow.process)}`)));
+      setItems(boards.flatMap((board) => board.items));
+    } catch (loadError) {
+      setError(loadError.message);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  function initialOff(group, rows) {
+    if (group === 'status') return ['done', 'late'];
+    if (group === 'flow') return process === 'all' ? [] : rows.map((row) => row.process).filter((value) => value !== process);
+    const isWho = (row) => (who === unassigned ? !row.doerName : row.doerName === who);
+    const { key } = fmsExportGroups.find(({ id }) => id === group);
+    return rows.some(isWho) ? rows.filter((row) => !isWho(row)).map(key) : [];
+  }
+  return <FmsExportDialog items={items} initialOff={initialOff} error={error} onRetry={load} onClose={onClose} />;
+}
+
 export default function FmsDashboardView({ initialData }) {
   const [data, setData] = useState(initialData);
   const [error, setError] = useState('');
   const [process, setProcess] = useState('all');
   const [who, setWho] = useState('all');
   const [opened, setOpened] = useState(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -130,7 +160,7 @@ export default function FmsDashboardView({ initialData }) {
   const steps = shown.flatMap((group) => group.steps);
   const total = (field) => steps.reduce((sum, step) => sum + step[field], 0);
 
-  return <AppShell title="FMS Dashboard" description="Click a step to see its open work.">
+  return <AppShell title="FMS Dashboard" description="Click a step to see its open work." actions={<Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => setExportOpen(true)}><Icon name="download" size={15} />Export</Button>}>
     {!data ? (error ? <Surface><InlineError message={error} onRetry={load} /></Surface> : <ListSkeleton label="Loading FMS dashboard…" />) : <>
       <StatStrip items={[
         { label: 'Steps', value: steps.length, icon: 'activity' },
@@ -146,6 +176,7 @@ export default function FmsDashboardView({ initialData }) {
         </Toolbar>
       </Surface>
       {shown.length ? shown.map((group) => <FlowSteps key={group.slug} {...group} onOpen={setOpened} />) : <Surface><ListEmpty title="No FMS steps match these filters" /></Surface>}
+      {exportOpen && <DashboardExport process={process} who={who} onClose={() => setExportOpen(false)} />}
       {opened && <StepPanel {...opened} onClose={() => setOpened(null)} />}
     </>}
   </AppShell>;
