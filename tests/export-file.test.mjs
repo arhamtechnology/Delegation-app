@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import readXlsxFile from 'read-excel-file/node';
 import { createExcel, createPdf, getSheetNames, toPdfCell } from '../lib/export-file.mjs';
-import { getMisTables, getTaskTables } from '../modules/work/export-tables.mjs';
+import { filterFmsRows, fmsWorkColumns, getFmsTables, getMisTables, getTaskTables } from '../modules/work/export-tables.mjs';
 import { getMisScore } from '../modules/work/mis-period.mjs';
 import { toChecklistWorkItem, toTaskWorkItem } from '../modules/work-model/work-items.mjs';
 
@@ -53,4 +53,29 @@ test('MIS export carries every section', () => {
   const tables = getMisTables({ summary: { pending: 2 }, score, buckets: [{ key: '2026-12', ...score }, { key: '2026-11', planned: 0 }], peopleRows: [], personWork: null, fmsRows: [], followUps: [{ kind: 'task', title: 'T', outcome: 'kept', changes: [{ id: 1 }, { id: 2 }] }] });
   assert.deepEqual(tables.map((table) => [table.name, table.rows.length]), [['Summary', 9], ['Trend', 1], ['People', 0], ['Work', 0], ['FMS', 0], ['Follow-up ETAs', 2]]);
   assert.deepEqual(tables[1].columns.map((column) => toPdfCell(column, tables[1].rows[0])), ['01 Dec 2026', '4', '3', '1', '25%', '2', '50%']);
+});
+
+const fmsRows = [
+  { key: 'o1', process: 'sales_order', step: 'invoice', stepName: 'Invoice', etaMinutes: 120, order_no: 'SO-1', customer: 'Shree Traders', ref: 'D-9', doerId: 'b', doerName: 'Bina', started_at: '2026-12-29T04:30:00Z', due_at: '2026-12-29T06:30:00Z', done_at: '2026-12-29T09:45:00Z', status: 'late' },
+  { key: 'o2', process: 'production', step: 'plan_tv', stepName: 'TV plan', etaMinutes: 60, order_no: 'P-2', ref: 'Asha', doerId: 'b', doerName: 'Bina', started_at: '2026-12-29T04:30:00Z', due_at: '2026-12-31T12:30:00Z', status: 'pending', etaFollowUp: { follow_up_eta: '2026-12-31T11:30:00Z', remark: 'Panel awaited', created_by_name: 'Boss' } },
+  { key: 'l1', process: 'lead_follow_up', step: 'follow_up', stepName: 'Follow up', etaMinutes: 5, order_no: 'Shop', doerId: 'gone', doerName: null, started_at: '2026-12-29T04:30:00Z', due_at: '2026-12-30T04:30:00Z', status: 'pending' },
+  { key: 'o3', process: 'sales_order', step: 'approval', stepName: 'Approval', etaMinutes: 120, order_no: 'SO-3', doerId: 'a', doerName: 'Asha', started_at: '2026-12-29T04:30:00Z', due_at: '2026-12-29T06:30:00Z', done_at: '2026-12-29T05:00:00Z', status: 'done' },
+];
+const off = (values) => ({ doer: new Set(), flow: new Set(), status: new Set(), ...values });
+
+test('FMS export filters by ticked doers, flows and statuses together', () => {
+  const keys = (values) => filterFmsRows(fmsRows, off(values)).map((row) => row.key);
+  assert.deepEqual(keys({}), ['o1', 'o2', 'l1', 'o3']);
+  assert.deepEqual(keys({ doer: new Set(['a', 'none']) }), ['o1', 'o2']);
+  assert.deepEqual(keys({ doer: new Set(['a']), status: new Set(['done', 'late']) }), ['o2', 'l1']);
+  assert.deepEqual(keys({ flow: new Set(['sales_order']), doer: new Set(['b']) }), ['l1']);
+});
+
+test('FMS export carries every detail, by doer with open work first', () => {
+  const [{ rows, columns }] = getFmsTables(fmsRows, fmsWorkColumns, false);
+  assert.deepEqual(rows.map((row) => row.key), ['o3', 'o2', 'o1', 'l1']);
+  const text = (row) => columns.map((column) => toPdfCell(column, row));
+  assert.deepEqual(text(rows[2]), ['Bina', 'Order FMS', 'Invoice', 'SO-1', 'Shree Traders', 'Dispatch: D-9', '2 hours', '29 Dec 2026 10:00 AM', '29 Dec 2026 12:00 PM', 'Done late', '3 hours', '29 Dec 2026 03:15 PM', '', '', '']);
+  assert.deepEqual(text(rows[1]).slice(5), ['Planned by: Asha', 'Target date, 6 PM', '29 Dec 2026 10:00 AM', '31 Dec 2026 06:00 PM', 'Pending', '', '', '31 Dec 2026 05:00 PM', 'Panel awaited', 'Boss']);
+  assert.deepEqual(getFmsTables(fmsRows, fmsWorkColumns, true).map((table) => [table.name, table.rows.length]), [['Asha', 1], ['Bina', 2], ['Not assigned', 1]]);
 });

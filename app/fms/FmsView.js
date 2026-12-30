@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell from '../../components/AppShell';
+import { FmsExportDialog } from '../../components/FmsExport';
 import { FollowUpEtaDialog, FollowUpEtaNote } from '../../components/FollowUpEta';
 import { FilterSelect, InlineError, ListEmpty, ListSkeleton, StatStrip, Surface, SurfaceHeader, Toolbar, ToolbarSearch } from '../../components/Workflow';
+import { Icon } from '../../components/Icons';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getAccessToken } from '../../modules/identity/auth';
@@ -80,6 +82,8 @@ export default function FmsView({ flow, initialData }) {
   const [step, setStep] = useState('all');
   const [search, setSearch] = useState('');
   const [followUpWork, setFollowUpWork] = useState(null);
+  const [tickedKeys, setTickedKeys] = useState(() => new Set());
+  const [exportOpen, setExportOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -106,6 +110,17 @@ export default function FmsView({ flow, initialData }) {
       .sort((a, b) => (view === 'done' ? Date.parse(b.done_at) - Date.parse(a.done_at) : Date.parse(a.due_at) - Date.parse(b.due_at)));
   }, [items, view, step, search]);
 
+  // Only ticks on rows that are shown count, so a filter never exports hidden work.
+  const ticked = shown.filter((item) => tickedKeys.has(item.key));
+  const allTicked = shown.length > 0 && ticked.length === shown.length;
+  function toggleTick(key) {
+    setTickedKeys((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
   const finished = items.filter((item) => ['done', 'late'].includes(item.status));
   const onTime = finished.length ? Math.round((100 * finished.filter((item) => item.status === 'done').length) / finished.length) : null;
 
@@ -129,15 +144,21 @@ export default function FmsView({ flow, initialData }) {
         <Toolbar search={<ToolbarSearch value={search} onChange={setSearch} placeholder={`Search ${fmsItemLabel(flow.process).toLowerCase()}, details`} />}>
           <FilterSelect label="Show" value={view} onChange={setView}><option value="open">Open</option><option value="overdue">Overdue</option><option value="half_day">Half day</option><option value="done">Done (7 days)</option></FilterSelect>
           <FilterSelect label="Step" value={step} onChange={setStep}><option value="all">All steps</option>{data.steps.map((row) => <option key={row.code} value={row.code}>{row.name}</option>)}</FilterSelect>
+          <span className="flex shrink-0 items-center gap-2 sm:ml-auto">
+            {ticked.length > 0 && <span className="text-[14px] whitespace-nowrap" role="status">{ticked.length} ticked <button type="button" className="px-1 py-1 font-medium underline underline-offset-2 hover:no-underline" onClick={() => setTickedKeys(new Set())}>Clear</button></span>}
+            <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={!shown.length} onClick={() => setExportOpen(true)}><Icon name="download" size={15} />Export</Button>
+          </span>
         </Toolbar>
         {!shown.length ? <ListEmpty title={view === 'done' ? 'Nothing finished in the last 7 days' : 'No open work'} description="New work from the ERP appears here within a minute." /> : <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-[14px]">
+          <table className="w-full min-w-[800px] text-left text-[14px]">
             <thead className="border-b border-border text-[13px] text-muted-foreground"><tr>
-              <th className="px-4 py-2 font-medium">{fmsItemLabel(flow.process)}</th><th className="px-2 py-2 font-medium">Step</th><th className="px-2 py-2 font-medium">Doer</th>
+              <th className="w-10 py-2 pl-4"><input type="checkbox" className="block size-4 accent-[var(--brand)]" aria-label="Tick all shown work" checked={allTicked} onChange={() => setTickedKeys(new Set(allTicked ? [] : shown.map((item) => item.key)))} /></th>
+              <th className="px-2 py-2 font-medium">{fmsItemLabel(flow.process)}</th><th className="px-2 py-2 font-medium">Step</th><th className="px-2 py-2 font-medium">Doer</th>
               <th className="px-2 py-2 font-medium">Started</th><th className="px-2 py-2 font-medium">Due</th><th className="px-2 py-2 font-medium">{view === 'done' ? 'Done' : 'Status'}</th>{view !== 'done' && <th className="px-2 py-2"><span className="sr-only">Actions</span></th>}
             </tr></thead>
             <tbody>{shown.map((item) => <tr key={item.key} className="border-b border-border last:border-b-0">
-              <td className="px-4 py-2.5"><a className="font-medium underline underline-offset-2 hover:no-underline" href={`/api/fms/open?key=${encodeURIComponent(item.key)}`} target="_blank" rel="noopener noreferrer" title="Open in ERP">{item.order_no}<span className="sr-only"> (opens in the ERP, new tab)</span></a><div className="max-w-[260px] truncate text-[13px] text-muted-foreground">{item.customer}{item.ref && fmsRefLabel(flow.process, item.step) ? ` · ${fmsRefLabel(flow.process, item.step)} ${item.ref}` : ''}</div></td>
+              <td className="py-2.5 pl-4"><input type="checkbox" className="block size-4 accent-[var(--brand)]" aria-label={`Tick ${item.stepName}, ${item.order_no}`} checked={tickedKeys.has(item.key)} onChange={() => toggleTick(item.key)} /></td>
+              <td className="px-2 py-2.5"><a className="font-medium underline underline-offset-2 hover:no-underline" href={`/api/fms/open?key=${encodeURIComponent(item.key)}`} target="_blank" rel="noopener noreferrer" title="Open in ERP">{item.order_no}<span className="sr-only"> (opens in the ERP, new tab)</span></a><div className="max-w-[260px] truncate text-[13px] text-muted-foreground">{item.customer}{item.ref && fmsRefLabel(flow.process, item.step) ? ` · ${fmsRefLabel(flow.process, item.step)} ${item.ref}` : ''}</div></td>
               <td className="px-2 py-2.5">{item.stepName}</td>
               <td className="px-2 py-2.5">{item.doerName || <span className="text-muted-foreground">Not assigned</span>}</td>
               <td className="px-2 py-2.5 whitespace-nowrap">{formatChecklistDueAt(item.started_at)}</td>
@@ -152,6 +173,7 @@ export default function FmsView({ flow, initialData }) {
           </table>
         </div>}
       </Surface>
+      {exportOpen && <FmsExportDialog items={shown} ticked={ticked} onClose={() => setExportOpen(false)} />}
       {followUpWork && <FollowUpEtaDialog work={followUpWork} onClose={() => setFollowUpWork(null)} onSaved={() => { setFollowUpWork(null); load(); }} />}
     </>}
   </AppShell>;
