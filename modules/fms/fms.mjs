@@ -80,6 +80,13 @@ export function feedRowToItem(row, process, syncedAt, doerId = null) {
   };
 }
 
+/** Writes the rows of one flow that changed and cancels its open work that is not among them (ERP migration 20270601003600). */
+export async function saveFmsItems(admin, process, items, syncedAt) {
+  const { data, error } = await admin.rpc('fms_items_sync', { p_process: process, p_rows: items, p_synced_at: syncedAt });
+  if (error) throw error;
+  return data;
+}
+
 /** The ERP's step rows for orders punched since `from`; finished orders only if changed since `since`. */
 export async function fetchFmsFeed({ from, since, process: flow }, fetchImpl = fetch) {
   const { ERP_FMS_URL, ERP_FORWARD_SECRET } = process.env;

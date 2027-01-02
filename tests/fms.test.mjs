@@ -180,3 +180,13 @@ test('assistant FMS answers count, filter and order work', async () => {
   assert.match(formatFmsWork(boards, { action: 'find', text: 'od 100', status: 'all' }), /OD-100 .* \(late\)/);
   assert.match(formatFmsWork(boards, { action: 'find', text: 'OD-999', status: 'all' }), /No matching work/);
 });
+
+test('fms 11: the sync hands the whole feed to one database call, and a failed call is an error', async () => {
+  const { saveFmsItems } = await import('../modules/fms/fms.mjs');
+  const calls = [];
+  const admin = { rpc: async (name, args) => { calls.push({ name, args }); return { data: { synced: 1200, changed: 2, closed: 1 }, error: null }; } };
+  const items = Array.from({ length: 1200 }, (_, index) => ({ key: `k${index}` }));
+  assert.deepEqual(await saveFmsItems(admin, 'sales_order', items, start), { synced: 1200, changed: 2, closed: 1 });
+  assert.deepEqual(calls, [{ name: 'fms_items_sync', args: { p_process: 'sales_order', p_rows: items, p_synced_at: start } }]);
+  await assert.rejects(saveFmsItems({ rpc: async () => ({ data: null, error: new Error('down') }) }, 'sales_order', items, start), /down/);
+});
