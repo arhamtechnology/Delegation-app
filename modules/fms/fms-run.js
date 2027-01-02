@@ -4,9 +4,7 @@ import { send } from '../whatsapp/alerts-run';
 import { directorRoles } from '../whatsapp/alerts.mjs';
 import { fmsFlowTitle } from '../work-model/fms-flows.mjs';
 import { fmsFlowOf } from '../work-model/fms-flows.mjs';
-import { buildFmsMessages, employeeForName, feedLookbackMs, feedRowToItem, fetchFmsFeed, planFmsAlerts } from './fms.mjs';
-
-const upsertChunk = 500;
+import { buildFmsMessages, employeeForName, feedLookbackMs, feedRowToItem, fetchFmsFeed, planFmsAlerts, saveFmsItems } from './fms.mjs';
 
 async function loadSteps(admin, code) {
   const { data, error } = await admin.from('fms_steps').select('code,name,eta_minutes,doer_id,doer:employees!fms_steps_doer_id_fkey(name)').eq('process', code);
@@ -22,7 +20,7 @@ async function loadDatabaseFeed(admin, feed, from, since) {
   return data;
 }
 
-/** Pull the ERP feed into fms_items. The ERP is the source of truth, so every row is overwritten. */
+/** Pull the ERP feed into fms_items. The ERP is the source of truth, so every changed row is overwritten. */
 export async function syncFmsFeed(admin, flow, now, fetchImpl = fetch) {
   const from = flow.live_from;
   const since = new Date(now.getTime() - feedLookbackMs).toISOString();
@@ -38,16 +36,9 @@ export async function syncFmsFeed(admin, flow, now, fetchImpl = fetch) {
     employees = data;
   }
   const items = rows.map((row) => feedRowToItem(row, flow.code, syncedAt, row?.doer ? employeeForName(row.doer, employees) : null)).filter(Boolean);
-  for (let index = 0; index < items.length; index += upsertChunk) {
-    const { error } = await admin.from('fms_items').upsert(items.slice(index, index + upsertChunk), { onConflict: 'key' });
-    if (error) throw error;
-  }
-  // Open work the feed no longer lists (dispatch cancelled, approval withdrawn, order gone) is closed.
+  // Open work the feed no longer lists (dispatch cancelled, approval withdrawn, order gone) is closed by the same call.
   // shortcut: a sync gap longer than feedLookbackMs marks finished work cancelled instead of done; widen the lookback if that happens.
-  const { count, error } = await admin.from('fms_items').update({ cancelled: true }, { count: 'exact' })
-    .eq('process', flow.code).is('done_at', null).eq('cancelled', false).lt('synced_at', syncedAt);
-  if (error) throw error;
-  return { synced: items.length, closed: count || 0 };
+  return saveFmsItems(admin, flow.code, items, syncedAt);
 }
 
 async function claim(admin, planned) {
