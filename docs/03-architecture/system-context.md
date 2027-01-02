@@ -98,7 +98,7 @@ The Delegation App system encompasses:
 | **Realtime** | Live subscriptions | WebSocket (WSS) | JWT |
 | **Storage** | File attachments (proofs) | HTTPS | JWT |
 
-**Network**: Supabase project in same region as Vercel (Singapore/syd1) for low latency.
+**Network**: Supabase project in same region as Vercel (Mumbai: ap-south-1/bom1) for low latency.
 
 ### 3.2 Vercel Platform
 
@@ -274,7 +274,7 @@ WhatsApp User → Green API → Webhook → Vercel API (HTTPS)
          ▼                 ▼                 ▼
 ┌────────────────┐ ┌───────────────┐ ┌──────────────┐
 │   USERS        │ │  VERCEL       │ │  SUPABASE    │
-│  (Browsers)    │ │  (syd1)       │ │  (Singapore) │
+│  (Browsers)    │ │  (bom1)       │ │  (Mumbai)    │
 └───────┬────────┘ └───────┬───────┘ └──────┬───────┘
         │                  │                 │
         │ HTTPS/WSS        │                 │
