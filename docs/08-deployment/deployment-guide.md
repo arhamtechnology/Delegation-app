@@ -38,13 +38,13 @@ graph TB
         DOMAIN[task.arham.app]
     end
     
-    subgraph "Vercel (syd1)"
+    subgraph "Vercel (bom1)"
         EDGE[Edge Network/CDN]
         SERVERLESS[Serverless Functions]
         CRON[Cron Jobs]
     end
     
-    subgraph "Supabase (Singapore)"
+    subgraph "Supabase (Mumbai)"
         POSTGRES[(PostgreSQL)]
         AUTH[Auth Service]
         REALTIME[Realtime]
@@ -73,8 +73,8 @@ graph TB
 
 | Component | Provider | Region | Purpose |
 |-----------|----------|--------|---------|
-| **Hosting/CDN** | Vercel | syd1 (Sydney) | Next.js app, serverless functions, edge caching |
-| **Database** | Supabase | Singapore (ap-southeast-1) | PostgreSQL, Auth, Realtime, Storage |
+| **Hosting/CDN** | Vercel | bom1 (Mumbai) | Next.js app, serverless functions, edge caching |
+| **Database** | Supabase | Mumbai (ap-south-1) | PostgreSQL, Auth, Realtime, Storage |
 | **Email** | Resend | Global | Transactional emails |
 | **WhatsApp** | Green API | Global | WhatsApp Business API (optional) |
 | **AI** | Anthropic | Global | Claude for WhatsApp bot (optional) |
@@ -82,8 +82,8 @@ graph TB
 
 ### 1.2 Regional Alignment
 
-- **Vercel**: `syd1` (configured in `vercel.json`)
-- **Supabase**: Singapore (ap-southeast-1) — same geographic region for low latency
+- **Vercel**: `bom1` (configured in `vercel.json`)
+- **Supabase**: Mumbai (ap-south-1) — same region as Vercel for low latency
 - **Latency Target**: < 50ms Vercel ↔ Supabase
 
 ---
@@ -97,7 +97,7 @@ graph TB
 | **Framework** | Next.js 15 (App Router) |
 | **Build Output** | Hybrid (Static + Serverless) |
 | **Runtime** | Node.js 20.x (Vercel default) |
-| **Regions** | `syd1` (single region for data locality) |
+| **Regions** | `bom1` (single region for data locality) |
 | **Functions** | Serverless (API routes, Cron) |
 | **Edge** | Middleware, static assets |
 | **Caching** | `experimental.staleTimes`: dynamic 30s, static 60s |
@@ -129,7 +129,7 @@ export default {
 ```json
 // vercel.json
 {
-  "regions": ["syd1"],
+  "regions": ["bom1"],
   "crons": [
     {
       "path": "/api/checklist/generate",

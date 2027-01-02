@@ -38,7 +38,7 @@
 | **Connection Pooling** | Supabase PgBouncer (transaction mode) |
 | **Realtime** | PostgreSQL Publications + Supabase Realtime |
 | **Backups** | Supabase automated (daily, point-in-time recovery) |
-| **Region** | Singapore (ap-southeast-1) — same as Vercel syd1 |
+| **Region** | Mumbai (ap-south-1) — same as Vercel bom1 |
 
 ---
 
